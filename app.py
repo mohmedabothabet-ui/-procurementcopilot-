@@ -442,7 +442,7 @@ def _go(p):
     st.session_state["_page"] = p
 
 if _page == "home":
-    st.markdown("""<div class='hero'><span class='hero-badge'>🔍 نسخة 58.2 - زرار مقارنة العروض</span>
+    st.markdown("""<div class='hero'><span class='hero-badge'>🖥️ نسخة 58.3 - اختصار الكمبيوتر</span>
 <h1>مساعد الصيدلي</h1>
 <p>مشتريات صيدليتك في مكان واحد: المخزون، العروض، المقارنة، والأسعار - من ملفك على جهازك.</p>
 </div>""", unsafe_allow_html=True)
@@ -1761,5 +1761,10 @@ if _page == "download":
         st.session_state["mydata_dl_fp"] = _fp
     _dl = st.session_state["mydata_dl_bytes"]
     st.download_button("حمّل بياناتي.xlsx المحدّث (خزّنه عندك)", _dl, "بياناتي.xlsx")
+    st.markdown("---")
+    st.subheader("💻 بتشتغل من الكمبيوتر؟")
+    st.caption("أسهل طريقة تفتح بيها التطبيق من الويندوز من غير أي تنصيب: حمّل ملف الاختصار ده على سطح المكتب، وبعدين أي وقت تدوس عليه مرتين هيفتح التطبيق في المتصفح على طول (هيسألك كلمة سر التطبيق بس). التطبيق أونلاين وبيتحدّث لوحده — مش هتحتاج تحمّل نسخة تاني أبد.")
+    _url = "[InternetShortcut]\nURL=https://settings-ah7vk2ocovismrnuswjnbp.streamlit.app/\n"
+    st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
-st.caption(f"نسخة 58.2 · Streamlit {st.__version__}")
+st.caption(f"نسخة 58.3 · Streamlit {st.__version__}")
