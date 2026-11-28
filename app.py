@@ -429,6 +429,7 @@ _PAGES = [
     ("stock", "📦", "المخزون والطلبات", "التنبيه والطلب المقترح وصائد الهامش والمرتجعات"),
     ("offers", "💰", "العروض والمقارنة", "ارفع عروض الموردين وقارنها ببعض"),
     ("invoice", "🧾", "مطابقة الفاتورة", "طابق الفاتورة بعرض السعر"),
+    ("receive", "📥", "استلام سريع", "سجّل اللي وصل وحدّث المخزون"),
     ("tools", "🧰", "أدوات إضافية", "التفاوض والصلاحيات وذاكرة المورد وسجل الأسعار"),
     ("search", "🔎", "البحث الموحد", "أي صنف: سعره وبدائله وبياناته"),
     ("download", "⬇️", "تحميل بياناتك", "حمّل بياناتي.xlsx المحدّث"),
@@ -442,7 +443,7 @@ def _go(p):
     st.session_state["_page"] = p
 
 if _page == "home":
-    st.markdown("""<div class='hero'><span class='hero-badge'>🖥️ نسخة 58.3 - اختصار الكمبيوتر</span>
+    st.markdown("""<div class='hero'><span class='hero-badge'>📥 نسخة 59 - استلام سريع وباركود داخلي</span>
 <h1>مساعد الصيدلي</h1>
 <p>مشتريات صيدليتك في مكان واحد: المخزون، العروض، المقارنة، والأسعار - من ملفك على جهازك.</p>
 </div>""", unsafe_allow_html=True)
@@ -530,6 +531,10 @@ if _page == "data":
             st.session_state["mydata_announcements"] = md["announcements"]
         if md.get("controlled") is not None:
             st.session_state["mydata_controlled"] = md["controlled"]
+        if md.get("recv") is not None:
+            st.session_state["mydata_recv"] = md["recv"]
+        if md.get("ibarc") is not None:
+            st.session_state["mydata_ibarc"] = md["ibarc"]
         st.session_state["mydata_settings"] = md["settings"]
         st.session_state["mydata_loaded"] = (myf.name, myf.size)
         got = []
@@ -1285,6 +1290,98 @@ if _page == "invoice":
 
 
 
+if _page == "receive":
+    page_chip("📥", "استلام سريع", "سجّل اللي وصل وحدّث المخزون في ثواني", "#0e7490", "#22d3ee")
+    think_ahead(page="receive")
+    st.subheader("📥 استلام سريع")
+    st.caption("سجّل الكميات اللي وصلت فعلًا: التطبيق يضيفها لرصيد المخزون، يحفظها في «سجل الاستلام» في بياناتك، ويدّي باركود داخلي (PH-000001…) لأي صنف مالوش باركود. لو المستلم مختلف عن المتفق عليه هتلاقي تنبيه فرق كمية فورًا.")
+    _ag_r = st.session_state.get("agreed_offers") or []
+    if _ag_r:
+        st.info(f"فيه طلبية معتمدة من المقارنة ({len(_ag_r)} صنف من {', '.join(st.session_state.get('agreed_suppliers', []))}) — اتعبّت في الجدول. اكتب اللي استلمته فعلًا ودوس «سجّل الاستلام».")
+    else:
+        st.caption("مفيش طلبية معتمدة في الجلسة — اكتب اللي وصل في الجدول (علامة + تحت بتضيف سطر).")
+    if st.session_state.get("_recv_seed_ag") != len(_ag_r):
+        _seed = [{"الصنف": x["item"], "المورد": x.get("supplier", ""), "كمية الطلب": float(x.get("min_qty") or 0),
+                  "الكمية المستلمة": 0.0, "البونص المستلم": 0.0} for x in _ag_r]
+        st.session_state["recv_seed"] = pd.DataFrame(_seed, columns=["الصنف", "المورد", "كمية الطلب", "الكمية المستلمة", "البونص المستلم"])
+        st.session_state["_recv_seed_ag"] = len(_ag_r)
+    st.caption("الجدول بيتحرك يمين وشمال — اسحبه لو الأعمدة مش ظاهرة كلها.")
+    _ed_r = st.data_editor(st.session_state["recv_seed"], num_rows="dynamic", use_container_width=True,
+        key=f"recv_editor_{st.session_state.get('_recv_n', 0)}",
+        column_config={"الصنف": st.column_config.TextColumn("الصنف", required=True),
+                       "المورد": st.column_config.TextColumn("المورد"),
+                       "كمية الطلب": st.column_config.NumberColumn("كمية الطلب", min_value=0),
+                       "الكمية المستلمة": st.column_config.NumberColumn("الكمية المستلمة", min_value=0),
+                       "البونص المستلم": st.column_config.NumberColumn("البونص المستلم", min_value=0)})
+    if st.button("📥 سجّل الاستلام", type="primary", use_container_width=True, key="recv_go"):
+        _rows_in = []
+        for _, _rr in _ed_r.iterrows():
+            _it = str(_rr.get("الصنف") or "").strip()
+            if not _it: continue
+            _rq = float(pd.to_numeric(_rr.get("الكمية المستلمة"), errors="coerce") or 0)
+            _bq = float(pd.to_numeric(_rr.get("البونص المستلم"), errors="coerce") or 0)
+            if _rq <= 0 and _bq <= 0: continue
+            _oq = float(pd.to_numeric(_rr.get("كمية الطلب"), errors="coerce") or 0)
+            _rows_in.append({"الصنف": _it, "المورد": str(_rr.get("المورد") or "").strip(),
+                             "كمية الطلب": _oq, "الكمية المستلمة": _rq, "البونص المستلم": _bq})
+        if not _rows_in:
+            st.warning("اكتب الكمية المستلمة لصنف واحد على الأقل الأول.")
+        else:
+            _today = dt.date.today().isoformat()
+            _ib = st.session_state.get("mydata_ibarc")
+            _ib_list = [] if _ib is None else list(_ib["الباركود الداخلي"])
+            _ib_items = set() if _ib is None else {norm(x) for x in _ib["الصنف"]}
+            _stk = st.session_state.get("mydata_stock")
+            _stk_barc = {}
+            if _stk is not None and "باركود" in _stk.columns:
+                for _, _sr in _stk.iterrows():
+                    _bc = str(_sr.get("باركود") or "").strip()
+                    if _bc: _stk_barc[norm(_sr["الصنف"])] = _bc
+            _new_log, _devs, _new_barc = [], [], []
+            for _r in _rows_in:
+                _dev = None
+                if _r["كمية الطلب"] > 0 and abs(_r["الكمية المستلمة"] - _r["كمية الطلب"]) > 1e-9:
+                    _dev = _r["الكمية المستلمة"] - _r["كمية الطلب"]
+                    _devs.append((_r["الصنف"], _r["كمية الطلب"], _r["الكمية المستلمة"]))
+                _note = ""
+                _ni = norm(_r["الصنف"])
+                if _ni not in _stk_barc and _ni not in _ib_items:
+                    _nb = next_ibarc(_ib_list)
+                    _ib_list.append(_nb); _ib_items.add(_ni)
+                    _new_barc.append((_r["الصنف"], _nb))
+                    _note = f"باركود داخلي جديد: {_nb}"
+                _new_log.append({"التاريخ": _today, "الصنف": _r["الصنف"], "المورد": _r["المورد"],
+                                 "كمية الطلب": _r["كمية الطلب"], "الكمية المستلمة": _r["الكمية المستلمة"],
+                                 "البونص المستلم": _r["البونص المستلم"], "فرق الكمية": _dev, "ملاحظة": _note})
+            _old_log = st.session_state.get("mydata_recv")
+            st.session_state["mydata_recv"] = pd.concat([_old_log, pd.DataFrame(_new_log)], ignore_index=True) if _old_log is not None and len(_old_log) else pd.DataFrame(_new_log)
+            if _new_barc:
+                _ib_new = pd.DataFrame([{"الصنف": a, "الباركود الداخلي": b} for a, b in _new_barc])
+                st.session_state["mydata_ibarc"] = pd.concat([_ib, _ib_new], ignore_index=True) if _ib is not None and len(_ib) else _ib_new
+            _m_cnt, _unm = 0, []
+            if _stk is not None:
+                _stk2, _m, _unm = apply_receiving_to_stock(_stk, _rows_in)
+                st.session_state["mydata_stock"] = _stk2
+                st.session_state.pop("_stock_df_cache", None)
+                _m_cnt = len(_m)
+            st.session_state["md_salt"] = st.session_state.get("md_salt", 0) + 1
+            st.session_state["_recv_n"] = st.session_state.get("_recv_n", 0) + 1
+            st.session_state["_recv_seed_ag"] = -1
+            _msg = f"اتسجّل استلام {len(_new_log)} صنف"
+            if _m_cnt: _msg += f"، و{_m_cnt} صنف اتضافت لرصيد المخزون"
+            if _new_barc: _msg += f"، و{len(_new_barc)} باركود داخلي جديد"
+            st.success(_msg + ". السجل والباركودات هيتحفظوا في بياناتي.xlsx لما تحمّله.")
+            for _it, _oq, _rq in _devs:
+                st.warning(f"⚠️ فرق كمية في **{_it}**: المتفق عليه {_oq:g} والمستلم {_rq:g} — راجع المورد أو سجّلها نواقص.")
+            for _it in _unm:
+                st.info(f"«{_it}» مش موجود في صفحة المخزون — اتسجّل في سجل الاستلام بس من غير تعديل رصيد.")
+    _lg = st.session_state.get("mydata_recv")
+    if _lg is not None and len(_lg):
+        st.markdown("---")
+        st.subheader("🧾 آخر الاستلامات")
+        st.caption("الجدول بيتحرك يمين وشمال — اسحبه لو الأعمدة مش ظاهرة كلها.")
+        st.dataframe(_lg[::-1].head(15), use_container_width=True)
+
 if _page == "tools":
     page_chip("🧰", "أدوات إضافية", "التفاوض والصلاحيات وذاكرة المورد", "#0369a1", "#38bdf8")
     st.subheader("أدوات إضافية")
@@ -1734,6 +1831,8 @@ if _page == "download":
            _ln(st.session_state.get("mydata_orders")),
            _ln(st.session_state.get("mydata_announcements")),
            _ln(st.session_state.get("mydata_controlled")),
+           _ln(st.session_state.get("mydata_recv")),
+           _ln(st.session_state.get("mydata_ibarc")),
            repr(sorted((st.session_state.get("mydata_settings") or {}).items())))
     if st.session_state.get("mydata_dl_fp") != _fp:
         st.session_state["mydata_dl_bytes"] = build_my_data(
@@ -1753,6 +1852,8 @@ if _page == "download":
             orders=st.session_state.get("mydata_orders"),
             announcements=st.session_state.get("mydata_announcements"),
             controlled=st.session_state.get("mydata_controlled"),
+            recv=st.session_state.get("mydata_recv"),
+            ibarc=st.session_state.get("mydata_ibarc"),
             settings={"buyer": st.session_state.get("obuyer_in") or st.session_state.get("buyer_in") or "",
                       "cover_days": st.session_state.get("days_in", 45),
                       "min_months": st.session_state.get("months_in", 6),
@@ -1767,4 +1868,4 @@ if _page == "download":
     _url = "[InternetShortcut]\nURL=https://settings-ah7vk2ocovismrnuswjnbp.streamlit.app/\n"
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
-st.caption(f"نسخة 58.3 · Streamlit {st.__version__}")
+st.caption(f"نسخة 59 · Streamlit {st.__version__}")
