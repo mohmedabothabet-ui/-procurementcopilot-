@@ -175,7 +175,7 @@ def _open_reset_requests():
 
 def _entrance_screen():
     """بوابة التطبيق: دخول بحساب / إنشاء حساب / استرجاع بيانات / دخول أدمن. كلمة سر واحدة للكل خلاص مفيش."""
-    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 131 - تصدير موحد وكامل</span>
+    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 132 - رفض الملف التالف قبل الاستبدال</span>
 <h1>مساعد الصيدلي</h1>
 <p>مشتريات صيدليتك في مكان واحد: المخزون، العروض، المقارنة، والأسعار. بياناتك محلية افتراضيًا: الملف على جهازك، والحفظ السحابي اختياري وبتفتحه إنت.</p>
 </div>""", unsafe_allow_html=True)
@@ -932,6 +932,10 @@ _CHANGELOG = [
     ("90", "استوديو تحركات الأسعار", [
         "📈 في «استوديو التقارير»: مسودة «تحركات الأسعار» (الأعلى ارتفاعًا والأعلى انخفاضًا) من سجل عروضك إنت — بتتجهز بس لو الصنف له عرضين بسعرين مختلفين، ومفيش أسماء موردين. تراجعها وتنشرها بنفسك.",
     ]),
+    ("132", "رفض الملف التالف قبل الاستبدال", [
+        "الرفع والاسترجاع بيفحصوا الملف بالكامل قبل تبديل بيانات الشاشة. الملف التالف أو اللي مفيهوش ورقة معروفة بيتمنع من غير مسح بيانات الجلسة.",
+        "الورقة المعروفة الفاضية في ملف سليم لسه بتفضي المحتوى القديم عن قصد عند الاسترجاع.",
+    ]),
     ("131", "تصدير موحد وكامل", [
         "صفحة تحميل بياناتك والحفظ السحابي بقوا يستخدموا نفس مُصدّر الملف: الحجز والتدقيق وتاريخ المبيعات داخل النسخة.",
         "الإعدادات المسترجعة والمفاتيح الإضافية بتفضل محفوظة، وتعديل صف موجود يغيّر النسخة.",
@@ -1204,7 +1208,7 @@ def _go(p):
     st.session_state["_page"] = p
 
 if _page == "home":
-    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 131 - تصدير موحد وكامل</span>
+    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 132 - رفض الملف التالف قبل الاستبدال</span>
 <h1>مساعد الصيدلي</h1>
 <p>مشتريات صيدليتك في مكان واحد: المخزون، العروض، المقارنة، والأسعار - من ملفك على جهازك.</p>
 </div>""", unsafe_allow_html=True)
@@ -1291,6 +1295,10 @@ if _page == "data":
         st.error("الملف أكبر من 30 ميجا. اضغطه أو قسّمه (الحد ده بيحمي التطبيق من الانهيار).")
         myf = None
     if myf is not None and st.session_state.get("mydata_loaded") != (myf.name, content_digest(myf.getvalue().hex())):
+        _valid, _validation_error = validate_mydata_workbook(myf.getvalue())
+        if not _valid:
+            st.error(_validation_error)
+            st.stop()
         md = load_my_data(myf)
         _merge_md(md)
         st.session_state["mydata_loaded"] = (myf.name, content_digest(myf.getvalue().hex()))
@@ -1453,7 +1461,12 @@ if _page == "data":
                     st.warning("مفيش نسخة محفوظة في حسابك.")
                 else:
                     try:
-                        _md2 = load_my_data(_ior.BytesIO(_b64r.b64decode(_row2["data"])))
+                        _restore_raw = _b64r.b64decode(_row2["data"])
+                        _valid, _validation_error = validate_mydata_workbook(_restore_raw)
+                        if not _valid:
+                            st.error(_validation_error)
+                            st.stop()
+                        _md2 = load_my_data(_ior.BytesIO(_restore_raw))
                         _merge_md(_md2)
                         st.session_state["mydata_saved_fp"] = _mydata_fp()
                         def _n_(_k):
@@ -3509,4 +3522,4 @@ if _page == "download":
     _url = "[InternetShortcut]\nURL=https://settings-ah7vk2ocovismrnuswjnbp.streamlit.app/\n"
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
-st.caption(f"نسخة 131 · Streamlit {st.__version__}")
+st.caption(f"نسخة 132 · Streamlit {st.__version__}")

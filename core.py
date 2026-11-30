@@ -3925,7 +3925,7 @@ def user_data_load(url, key, token):
         return None, e
     return r, None
 
-BUILD_ID = "131"
+BUILD_ID = "132"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
@@ -5543,3 +5543,18 @@ def content_digest(value):
     else:
         payload = json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def validate_mydata_workbook(raw):
+    """Validate entire workbook before a replacement. Empty known sheets are valid; unreadable/foreign files are not."""
+    try:
+        source = io.BytesIO(bytes(raw))
+        with pd.ExcelFile(source) as xl:
+            known = set(MYDATA_SHEETS.values()).intersection(xl.sheet_names)
+            if not known:
+                return False, "الملف مش بياناتي: مفيش ورقة معروفة. بيانات الشاشة متغيرتش."
+            for name in xl.sheet_names:
+                pd.read_excel(xl, name)
+        return True, ""
+    except Exception:
+        return False, "الملف تالف أو مش ملف إكسيل صالح. بيانات الشاشة متغيرتش."
