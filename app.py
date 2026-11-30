@@ -175,7 +175,7 @@ def _open_reset_requests():
 
 def _entrance_screen():
     """بوابة التطبيق: دخول بحساب / إنشاء حساب / استرجاع بيانات / دخول أدمن. كلمة سر واحدة للكل خلاص مفيش."""
-    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 130 - استرجاع بلا خلط</span>
+    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 131 - تصدير موحد وكامل</span>
 <h1>مساعد الصيدلي</h1>
 <p>مشتريات صيدليتك في مكان واحد: المخزون، العروض، المقارنة، والأسعار. بياناتك محلية افتراضيًا: الملف على جهازك، والحفظ السحابي اختياري وبتفتحه إنت.</p>
 </div>""", unsafe_allow_html=True)
@@ -800,6 +800,13 @@ def _pub_out_dl():
     _p["تخمين تقريبي (متوسط الشركة)"] = _p.apply(_g4, axis=1)
     return _p
 
+def _settings_out():
+    out = dict(st.session_state.get("mydata_settings") or {})
+    for sk, wk, default in (("cover_days", "days_in", 45), ("min_months", "months_in", 6), ("lead_days", "lead_in", 7), ("safety_days", "safety_in", 7)):
+        out[sk] = st.session_state.get(wk, out.get(sk, default))
+    out["buyer"] = st.session_state.get("obuyer_in", st.session_state.get("buyer_in", out.get("buyer", "")))
+    return out
+
 def _mydata_dl_bytes():
     """يبني/يكاشن بايتات بياناتي.xlsx المحدّث على البصمة الحالية."""
     _fp = _mydata_fp()
@@ -830,11 +837,7 @@ def _mydata_dl_bytes():
             audit=st.session_state.get("mydata_audit"),
             holds=st.session_state.get("mydata_holds"),
             salesh=st.session_state.get("mydata_salesh"),
-            settings={"buyer": st.session_state.get("obuyer_in") or st.session_state.get("buyer_in") or "",
-                      "cover_days": st.session_state.get("days_in", 45),
-                      "min_months": st.session_state.get("months_in", 6),
-                      "lead_days": st.session_state.get("lead_in", 7),
-                      "safety_days": st.session_state.get("safety_in", 7)})
+            settings=_settings_out())
         st.session_state["mydata_dl_fp"] = _fp
     return st.session_state["mydata_dl_bytes"]
 
@@ -855,6 +858,8 @@ def _merge_md(md):
     for _k2 in ("pub_index", "ref_index", "ref_barcodes", "ref_search", "mydata_dl_fp", "mydata_dl_bytes"):
         st.session_state.pop(_k2, None)
     st.session_state["mydata_settings"] = md.get("settings") or {}
+    for wk in ("days_in", "months_in", "lead_in", "safety_in", "buyer_in", "obuyer_in"):
+        st.session_state.pop(wk, None)
     st.session_state["mydata_loaded"] = ("restored", st.session_state.get("md_salt", 0))
 
 def _load_demo():
@@ -926,6 +931,10 @@ _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 _CHANGELOG = [
     ("90", "استوديو تحركات الأسعار", [
         "📈 في «استوديو التقارير»: مسودة «تحركات الأسعار» (الأعلى ارتفاعًا والأعلى انخفاضًا) من سجل عروضك إنت — بتتجهز بس لو الصنف له عرضين بسعرين مختلفين، ومفيش أسماء موردين. تراجعها وتنشرها بنفسك.",
+    ]),
+    ("131", "تصدير موحد وكامل", [
+        "صفحة تحميل بياناتك والحفظ السحابي بقوا يستخدموا نفس مُصدّر الملف: الحجز والتدقيق وتاريخ المبيعات داخل النسخة.",
+        "الإعدادات المسترجعة والمفاتيح الإضافية بتفضل محفوظة، وتعديل صف موجود يغيّر النسخة.",
     ]),
     ("130", "استرجاع بلا خلط", [
         "الاسترجاع والرفع بيستبدلوا محتوى الجلسة بالكامل: الورقة الفاضية مبقتش تسيب بيانات قديمة من ملف تاني.",
@@ -1195,7 +1204,7 @@ def _go(p):
     st.session_state["_page"] = p
 
 if _page == "home":
-    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 130 - استرجاع بلا خلط</span>
+    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 131 - تصدير موحد وكامل</span>
 <h1>مساعد الصيدلي</h1>
 <p>مشتريات صيدليتك في مكان واحد: المخزون، العروض، المقارنة، والأسعار - من ملفك على جهازك.</p>
 </div>""", unsafe_allow_html=True)
@@ -3492,63 +3501,7 @@ if _page == "download":
 
     st.subheader("حمّل بياناتك المحدّثة")
     st.caption("ده الملف اللي ترفعه في أول المرة الجاية: فيه الروابط وسجل الأسعار وخصومات الأصناف والموردين وإعداداتك زي ما هي دلوقتي" + ("، ومعاهم قايمة أسعار الجمهور الرسمية." if st.session_state.get("mydata_public") is not None else "."))
-    _idf_dl = st.session_state.get("mydata_item_disc")
-    def _ln(x):
-        return 0 if x is None else len(x)
-    _fp = (st.session_state.get("md_salt", 0),
-           _ln(st.session_state.get("manual_map")),
-           _ln(st.session_state.get("mydata_history")),
-           _ln(st.session_state.get("mydata_suppliers")),
-           _ln(st.session_state.get("mydata_discounts")),
-           _ln(st.session_state.get("mydata_public")),
-           _ln(_idf_dl),
-           _ln(st.session_state.get("mydata_reference")),
-           _ln(st.session_state.get("mydata_stock")),
-           _ln(st.session_state.get("mydata_batches")),
-           _ln(st.session_state.get("mydata_returns")),
-           _ln(st.session_state.get("mydata_cofix")),
-           _ln(st.session_state.get("mydata_approved")),
-           _ln(st.session_state.get("mydata_orders")),
-           _ln(st.session_state.get("mydata_announcements")),
-           _ln(st.session_state.get("mydata_controlled")),
-           _ln(st.session_state.get("mydata_recv")),
-           _ln(st.session_state.get("mydata_ibarc")),
-           _ln(st.session_state.get("mydata_reasons")),
-           _ln(st.session_state.get("mydata_offer_log")),
-           _ln(st.session_state.get("mydata_counts")),
-           _ln(st.session_state.get("mydata_chain")),
-           repr(sorted((st.session_state.get("mydata_settings") or {}).items())))
-    if st.session_state.get("mydata_dl_fp") != _fp:
-        st.session_state["mydata_dl_bytes"] = build_my_data(
-            links=st.session_state.get("manual_map"),
-            history=st.session_state.get("mydata_history"),
-            suppliers=st.session_state.get("mydata_suppliers"),
-            discounts=st.session_state.get("mydata_discounts"),
-            public=_pub_out(),
-            public_src=st.session_state.get("mydata_public_src"),
-            item_disc=_idf_dl,
-            reference=st.session_state.get("mydata_reference"),
-            stock=st.session_state.get("mydata_stock"),
-            batches=st.session_state.get("mydata_batches"),
-            returns=st.session_state.get("mydata_returns"),
-            cofix=st.session_state.get("mydata_cofix"),
-            approved=st.session_state.get("mydata_approved"),
-            orders=st.session_state.get("mydata_orders"),
-            announcements=st.session_state.get("mydata_announcements"),
-            controlled=st.session_state.get("mydata_controlled"),
-            recv=st.session_state.get("mydata_recv"),
-            ibarc=st.session_state.get("mydata_ibarc"),
-            reasons=st.session_state.get("mydata_reasons"),
-            offer_log=st.session_state.get("mydata_offer_log"),
-            counts=st.session_state.get("mydata_counts"),
-            chain=st.session_state.get("mydata_chain"),
-            settings={"buyer": st.session_state.get("obuyer_in") or st.session_state.get("buyer_in") or "",
-                      "cover_days": st.session_state.get("days_in", 45),
-                      "min_months": st.session_state.get("months_in", 6),
-                      "lead_days": st.session_state.get("lead_in", 7),
-                      "safety_days": st.session_state.get("safety_in", 7)})
-        st.session_state["mydata_dl_fp"] = _fp
-    _dl = st.session_state["mydata_dl_bytes"]
+    _dl = _mydata_dl_bytes()
     st.download_button("حمّل بياناتي.xlsx المحدّث (خزّنه عندك)", _dl, "بياناتي.xlsx")
     st.markdown("---")
     st.subheader("💻 بتشتغل من الكمبيوتر؟")
@@ -3556,4 +3509,4 @@ if _page == "download":
     _url = "[InternetShortcut]\nURL=https://settings-ah7vk2ocovismrnuswjnbp.streamlit.app/\n"
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
-st.caption(f"نسخة 130 · Streamlit {st.__version__}")
+st.caption(f"نسخة 131 · Streamlit {st.__version__}")
