@@ -3925,7 +3925,7 @@ def user_data_load(url, key, token):
         return None, e
     return r, None
 
-BUILD_ID = "136"
+BUILD_ID = "137"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
@@ -5614,132 +5614,124 @@ def validate_mydata_workbook(raw):
         return False, "الملف تالف أو مش ملف إكسيل صالح. بيانات الشاشة متغيرتش."
 
 
-# ---------- v134: مساعد الأدمن (قواعد وإحصاء على بيانات الحسابات بس — مش LLM، ومفيش ملف مستخدم بيتقرا) ----------
+# ---------- v137: مساعد الأدمن مجمّع فقط (مفيش اسم حساب ولا طلب فردي ولا عميل بالاسم في أي مخرج) ----------
+ADMIN_K = 10  # أقل حجم عينة نعرض عليه أرقام. تحته: "بيانات غير كافية".
+
 def _d(s):
     try:
         return dt.date.fromisoformat(s)
     except Exception:
         return None
 
+def admin_k(c, total=None):
+    """يخفي العدّادات الصغيرة (1..K-1) عشان مفيش حساب بعينه يبان."""
+    return "أقل من %d" % ADMIN_K if 0 < c < ADMIN_K else str(c)
+
+ADMIN_INSUFFICIENT = "بيانات غير كافية: عدد الحسابات أقل من %d، فالمساعد مش بيعرض أرقام ولا خطوات عن حسابات بعينها. تقدر تجرّب الديمو التجريبي." % ADMIN_K
+
+def admin_demo_store(today=None):
+    """سجل تجريبي مصنوع (أسماء وهمية بوضوح) لعرض شكل المساعد لما العينة صغيرة."""
+    t = today or dt.date.today()
+    st = accounts_new_store()
+    for i in range(14):
+        create_user(st, "demo%02d" % i, "ديمو %d" % i, "demo-pw-1234", plan=("paid" if i % 4 == 0 else "free"),
+                    days=(5 if i == 3 else None), today=t - dt.timedelta(days=(i * 3) % 28))
+        if i % 3 != 0:
+            st["users"]["demo%02d" % i]["last_login"] = (t - dt.timedelta(days=(i * 5) % 40)).isoformat()
+    st["users"]["demo05"]["enabled"] = False
+    for u in ("demo02", "demo07"):
+        request_password_reset(st, u, today=t)
+    return st
+
 def admin_insights(store, today=None, extra=None):
-    """يحسب مؤشرات الأدمن من سجل الحسابات (اسم، باقة، تاريخ إنشاء/دخول/انتهاء) بس.
-    كل رقم معاه مقامه. الاتجاه والتوقع مكتوبين تقدير. مفيش أي بيانات من ملفات المستخدمين."""
+    """مؤشرات مجمّعة فقط. مفيش قوايم أسماء. العدّادات الصغيرة بتتخفي. العينة تحت 10 = بيانات غير كافية."""
     t = today or dt.date.today()
     users = (store or {}).get("users", {}) or {}
     n = len(users)
-    recs = list(users.items())
+    out = {"today": t.isoformat(), "total": n, "insufficient": n < ADMIN_K, "k": ADMIN_K,
+           "privacy": "المساعد بيحسب أرقام مجمّعة بس من سجل الحسابات. مفيش اسم حساب ولا طلب فردي ولا ملف مستخدم بيظهر فيه، والعدّادات الأصغر من %d بتتخفي." % ADMIN_K}
+    if n < ADMIN_K:
+        out.update({"alerts": [], "ideas": ["اعرض الديمو لحد ما العدد يوصل %d حساب." % ADMIN_K], "drafts": {}, "weekly_signups": [], "forecast_label": ADMIN_INSUFFICIENT,
+                    "active": None, "paid": None, "paid_share": None, "new7": None, "new30": None, "counts": {}, "message": ADMIN_INSUFFICIENT})
+        return out
+    recs = list(users.values())
     def age(s):
         d = _d(s) if s else None
         return None if d is None else (t - d).days
-    active = [(u, r) for u, r in recs if r.get("enabled")]
-    expired_en = [u for u, r in active if r.get("expires") and _d(r["expires"]) and _d(r["expires"]) < t]
-    expiring7 = [u for u, r in active if r.get("expires") and _d(r["expires"]) and 0 <= (_d(r["expires"]) - t).days <= 7]
-    never = [u for u, r in active if not r.get("last_login")]
-    dormant = [u for u, r in active if r.get("last_login") and (age(r["last_login"]) or 0) >= 14]
-    paid = [u for u, r in recs if r.get("plan") == "paid"]
-    new7 = [u for u, r in recs if age(r.get("created")) is not None and age(r.get("created")) <= 7]
-    new30 = [u for u, r in recs if age(r.get("created")) is not None and age(r.get("created")) <= 30]
-    resets = [r.get("username") for r in (store or {}).get("reset_requests", []) or []]
+    active = [r for r in recs if r.get("enabled")]
+    c = {
+        "expired_enabled": sum(1 for r in active if r.get("expires") and _d(r["expires"]) and _d(r["expires"]) < t),
+        "expiring7": sum(1 for r in active if r.get("expires") and _d(r["expires"]) and 0 <= (_d(r["expires"]) - t).days <= 7),
+        "never": sum(1 for r in active if not r.get("last_login")),
+        "dormant": sum(1 for r in active if r.get("last_login") and (age(r["last_login"]) or 0) >= 14),
+        "resets": len((store or {}).get("reset_requests", []) or []),
+    }
+    paid = sum(1 for r in recs if r.get("plan") == "paid")
+    new7 = sum(1 for r in recs if age(r.get("created")) is not None and age(r.get("created")) <= 7)
+    new30 = sum(1 for r in recs if age(r.get("created")) is not None and age(r.get("created")) <= 30)
     weeks = []
     for k in range(4):
         lo, hi = 7 * (k + 1), 7 * k
-        weeks.append(sum(1 for u, r in recs if age(r.get("created")) is not None and hi <= age(r.get("created")) < lo))
+        weeks.append(sum(1 for r in recs if age(r.get("created")) is not None and hi <= age(r.get("created")) < lo))
     weeks = weeks[::-1]
-    avg = round(sum(weeks) / 4, 1)
     alerts = []
-    if resets:
-        alerts.append(("عالي", f"{len(resets)} طلب إعادة تعيين كلمة سر مفتوح ({'، '.join('@' + str(x) for x in resets)})", "غيّر كلمة السر من تبويب المستخدمين وابعت الجديدة للعميل بطريقة آمنة. (مقاس)"))
-    if expired_en:
-        alerts.append(("عالي", f"{len(expired_en)} حساب منتهي ولسه مفعّل ({'، '.join(expired_en)})", "جدّد المدة أو عطّل الحساب. (مقاس)"))
-    if expiring7:
-        alerts.append(("متوسط", f"{len(expiring7)} حساب هينتهي خلال 7 أيام ({'، '.join(expiring7)})", "ابعت تذكير تجديد (مسودة تحت). (مقاس)"))
-    if never:
-        alerts.append(("متوسط", f"{len(never)} من {len(active)} حساب شغال عمره ما دخل ({'، '.join(never)})", "ابعت رسالة ترحيب قصيرة بخطوة واحدة. (مقاس)"))
-    if dormant:
-        alerts.append(("متوسط", f"{len(dormant)} من {len(active)} حساب غايب 14 يوم أو أكتر ({'، '.join(dormant)})", "رسالة سؤال عن الحال، من غير عرض أو وعد. (مقاس)"))
-    if n and not paid:
-        alerts.append(("منخفض", f"مفيش حساب مدفوع من {n} (النسبة 0%)", "حدّد إيه اللي يستاهل الدفع قبل ما تعرض باقة. (مقاس)"))
-    ideas = []
-    if never or dormant:
-        ideas.append("شغّل «أول 10 دقايق»: ارفع ملف تجريبي، افتح الاستلام، حمّل النسخة. أغلب اللي ما دخلش بيقف عند أول خطوة. (تقدير)")
-    if n < 10:
-        ideas.append("عينة أقل من 10 حسابات: الأرقام دي وصف مش توقع. اتكلم مع كل عميل مباشرة قبل ما تبني على نسب. (مقاس: العدد)")
-    ideas.append("اسأل كل عميل فعّال سؤال واحد: أنهي شاشة وفّرت عليك وقت؟ ورتّب التطوير على إجاباتهم. (تقدير)")
-    ideas.append("اتابع «ما الجديد» كل نسخة وانشره كلقطة قبل/بعد على بيانات وهمية. محتوى جاهز من غير بيانات حد. (تقدير)")
+    if c["resets"]:
+        alerts.append(("عالي", f"طلبات إعادة تعيين كلمة سر مفتوحة: {admin_k(c['resets'])} من {n} حساب", "راجعها من تبويب المستخدمين. (مقاس)"))
+    if c["expired_enabled"]:
+        alerts.append(("عالي", f"حسابات منتهية ولسه مفعّلة: {admin_k(c['expired_enabled'])} من {len(active)} شغال", "جدّد أو عطّل من تبويب المستخدمين. (مقاس)"))
+    if c["expiring7"]:
+        alerts.append(("متوسط", f"اشتراكات تنتهي خلال 7 أيام: {admin_k(c['expiring7'])} من {len(active)} شغال", "جهّز تذكير تجديد (مسودة). (مقاس)"))
+    if c["never"]:
+        alerts.append(("متوسط", f"حسابات شغالة ما دخلتش أبدًا: {admin_k(c['never'])} من {len(active)}", "راجع تجربة أول دخول. (مقاس)"))
+    if c["dormant"]:
+        alerts.append(("متوسط", f"حسابات غايبة 14 يوم أو أكتر: {admin_k(c['dormant'])} من {len(active)}", "اسأل عينة منهم عن السبب. (مقاس)"))
+    if not paid:
+        alerts.append(("منخفض", f"مفيش حساب مدفوع من {n}", "حدّد إيه اللي يستاهل الدفع قبل أي باقة. (مقاس)"))
+    ideas = [
+        "شغّل «أول 10 دقايق»: ارفع ملف تجريبي، افتح الاستلام، حمّل النسخة. (تقدير)",
+        "اسأل عملاء فعّالين سؤال واحد: أنهي شاشة وفّرت وقت؟ ورتّب التطوير عليه. (تقدير)",
+        "انشر «ما الجديد» كل نسخة بلقطة قبل/بعد على بيانات وهمية. (تقدير)",
+    ]
     drafts = {
-        "تذكير تجديد": "أهلاً {الاسم}، اشتراكك في مساعد الصيدلي هينتهي يوم {التاريخ}. لو عايز تكمّل قولي أجدّد لك المدة. وإن فيه حاجة ناقصة أو مش مظبوطة قولّي أصلحها.",
-        "ترحيب لمن لم يدخل": "أهلاً {الاسم}، حسابك جاهز. أسهل بداية: ارفع بياناتي.xlsx أو جرّب زرار البيانات التجريبية، وافتح «استلام سريع». لو وقفت في أي خطوة ابعتلي وأنا أساعدك.",
-        "سؤال عن الحال لمن غاب": "أهلاً {الاسم}، لاحظت إنك مدخلتش من فترة. فيه حاجة وقفتك أو شاشة مش مفيدة؟ رأيك هيوجّه التطوير الجاي.",
+        "تذكير تجديد": "أهلاً {الاسم}، اشتراكك في مساعد الصيدلي هينتهي يوم {التاريخ}. لو عايز تكمّل قولي أجدّد لك المدة.",
+        "ترحيب لمن لم يدخل": "أهلاً {الاسم}، حسابك جاهز. أسهل بداية: جرّب زرار البيانات التجريبية وافتح «استلام سريع». لو وقفت في خطوة ابعتلي.",
+        "سؤال عن الحال لمن غاب": "أهلاً {الاسم}، لاحظت إنك مدخلتش من فترة. فيه حاجة وقفتك؟ رأيك هيوجّه التطوير الجاي.",
     }
-    ext = extra or {}
-    out = {"today": t.isoformat(), "total": n, "active": len(active), "disabled": n - len(active),
-           "paid": len(paid), "free": n - len(paid),
-           "paid_share": (round(100 * len(paid) / n, 1) if n else None),
-           "new7": len(new7), "new30": len(new30), "weekly_signups": weeks, "weekly_avg": avg,
-           "forecast_next_week": avg, "forecast_label": "تقدير: متوسط آخر 4 أسابيع، عينة صغيرة (" + str(sum(weeks)) + " تسجيل). مش توقع مؤكد.",
-           "never_logged_in": never, "dormant": dormant, "expiring7": expiring7,
-           "expired_enabled": expired_en, "open_resets": resets,
-           "alerts": alerts, "ideas": ideas, "drafts": drafts, "extra": ext,
-           "privacy": "المساعد بيحسب من سجل الحسابات بس (اسم، باقة، تواريخ). مفيش ملف مستخدم ولا مخزون ولا أسعار بتتقرا أو بتطلع من جهازه."}
+    avg = round(sum(weeks) / 4, 1)
+    out.update({"active": len(active), "disabled": n - len(active), "paid": paid, "free": n - paid,
+                "paid_share": round(100 * paid / n, 1), "new7": new7, "new30": new30, "weekly_signups": weeks, "weekly_avg": avg,
+                "forecast_label": "تقدير: متوسط آخر 4 أسابيع (" + str(sum(weeks)) + " تسجيل). مش توقع مؤكد.",
+                "counts": c, "alerts": alerts, "ideas": ideas, "drafts": drafts, "extra": extra or {}})
     return out
 
 def admin_briefing(ins):
-    """ملخص الصبح للأدمن نص عربي، كل رقم بمقامه، والتقدير مكتوب تقدير."""
+    if ins.get("insufficient"):
+        return "📋 ملخص " + ins["today"] + "\n" + ADMIN_INSUFFICIENT
     L = [f"📋 ملخص {ins['today']}"]
-    L.append(f"الحسابات: {ins['active']} شغال من {ins['total']} (متوقف {ins['disabled']}). مدفوع {ins['paid']} من {ins['total']}" + (f" ({ins['paid_share']}%)." if ins['paid_share'] is not None else "."))
-    L.append(f"جديد: {ins['new7']} آخر 7 أيام، {ins['new30']} آخر 30 يوم. تسجيلات الأسابيع الأربعة: {ins['weekly_signups']}. {ins['forecast_label']}")
+    L.append(f"الحسابات: {ins['active']} شغال من {ins['total']}. مدفوع {ins['paid']} من {ins['total']} ({ins['paid_share']}%).")
+    L.append(f"جديد: {admin_k(ins['new7'])} آخر 7 أيام، {admin_k(ins['new30'])} آخر 30 يوم. {ins['forecast_label']}")
     if ins["alerts"]:
         L.append("محتاج انتباه:")
         for sev, txt, act in ins["alerts"]:
-            L.append(f"- [{sev}] {txt}. الخطوة: {act}")
+            L.append(f"- [{sev}] {txt}. {act}")
     else:
         L.append("مفيش تنبيهات دلوقتي.")
-    L.append("أفكار: " + " | ".join(ins["ideas"][:3]))
     return "\n".join(L)
 
-_ADMIN_INTENTS = [
-    (("ملخص", "صباح", "briefing", "النهارده", "النهاردة", "اخبار", "أخبار"), "brief"),
-    (("خطر", "مشكل", "تنبيه", "انتبه", "عاجل", "أولوي", "اولوي"), "alerts"),
-    (("نمو", "تسجيل", "جديد", "توقع", "اتجاه"), "growth"),
-    (("باقة", "سعر", "تسعير", "مدفوع", "دفع", "تحويل", "ايراد", "إيراد"), "pricing"),
-    (("غايب", "ساب", "churn", "مدخلش", "نشاط", "خامل", "تجديد", "انتهاء"), "churn"),
-    (("دعم", "كلمة السر", "نسيت", "reset", "طلب"), "support"),
-    (("رسالة", "مسودة", "رد", "اكتب"), "drafts"),
-    (("فكرة", "أفكار", "افكار", "استراتيجية", "تسويق", "محتوى", "اعمل ايه", "أعمل إيه"), "ideas"),
-]
+def admin_health_summary(store, today=None):
+    """توزيع صحة الحسابات بالشرائح بس (مفيش جدول فردي). الدرجة تقدير بقواعد معلنة."""
+    t = today or dt.date.today()
+    users = (store or {}).get("users", {}) or {}
+    if len(users) < ADMIN_K:
+        return [{"الشريحة": "بيانات غير كافية", "العدد": "-", "من": len(users)}]
+    rs = {r.get("username") for r in (store or {}).get("reset_requests", []) or []}
+    bands = {"🔴 خطر": 0, "🟡 انتبه": 0, "🟢 كويس": 0}
+    for u, r in users.items():
+        sc, _ = account_health(r, t, u in rs)
+        bands["🔴 خطر" if sc < 50 else ("🟡 انتبه" if sc < 80 else "🟢 كويس")] += 1
+    return [{"الشريحة": b, "العدد": admin_k(v), "من": len(users)} for b, v in bands.items()]
 
-def admin_ask(ins, question):
-    """راوتر كلمات مفتاحية على المؤشرات. بيقول بصراحة لما السؤال برا اللي يعرفه."""
-    q = (question or "").strip().lower()
-    if not q:
-        return "اكتب سؤالك: ملخص، تنبيهات، نمو، باقات وتسعير، حسابات خاملة، دعم، مسودات رسائل، أفكار."
-    kind = None
-    for keys, k in _ADMIN_INTENTS:
-        if any(w in q for w in keys):
-            kind = k; break
-    if kind is None:
-        return "ده برا اللي أقدر أحسبه من سجل الحسابات. اسأل عن: ملخص، تنبيهات، نمو، باقات وتسعير، حسابات خاملة، دعم، مسودات، أفكار. (مساعد قواعد، مش ذكاء توليدي)"
-    if kind == "brief":
-        return admin_briefing(ins)
-    if kind == "alerts":
-        return "\n".join(f"- [{s}] {t}. {a}" for s, t, a in ins["alerts"]) or "مفيش تنبيهات."
-    if kind == "growth":
-        return f"تسجيلات آخر 4 أسابيع (من الأقدم): {ins['weekly_signups']}. جديد 7 أيام: {ins['new7']}، 30 يوم: {ins['new30']}. {ins['forecast_label']}"
-    if kind == "pricing":
-        return (f"مدفوع {ins['paid']} من {ins['total']}" + (f" ({ins['paid_share']}%)" if ins['paid_share'] is not None else "") +
-                ". العينة صغيرة، فالنسبة وصف مش مؤشر تحويل. قبل أي سعر: اسأل العملاء المدفوعين والمجانيين إيه اللي يستاهل يدفعوا عليه. مفيش سعر متحقق من السوق عندي. (تقدير)")
-    if kind == "churn":
-        return f"غايبين 14 يوم+: {ins['dormant'] or 'مفيش'} | عمرهم ما دخلوا: {ins['never_logged_in'] or 'مفيش'} | هينتهوا خلال 7 أيام: {ins['expiring7'] or 'مفيش'} | منتهي ومفعّل: {ins['expired_enabled'] or 'مفيش'}."
-    if kind == "support":
-        return ("طلبات كلمة السر المفتوحة: " + ("، ".join("@" + str(x) for x in ins["open_resets"])) if ins["open_resets"] else "مفيش طلبات كلمة سر مفتوحة.")
-    if kind == "drafts":
-        return "\n\n".join(f"✉️ {k}:\n{v}" for k, v in ins["drafts"].items()) + "\n(مسودات بس: انت اللي تراجع وتبعت.)"
-    return "\n".join("- " + x for x in ins["ideas"])
-
-
-# ---------- v135: صحة العميل + خطة الأسبوع + شذوذ + أسئلة عن عميل (من سجل الحسابات بس) ----------
 def account_health(rec, today=None, has_reset=False):
-    """درجة 0-100 بقواعد معلنة (تقدير). كل خصم مكتوب سببه. مفيش بيانات ملف."""
     t = today or dt.date.today()
     score, why = 100, []
     if not rec.get("enabled"):
@@ -5761,153 +5753,84 @@ def account_health(rec, today=None, has_reset=False):
         score -= 10; why.append("طلب كلمة سر مفتوح (-10)")
     return max(0, score), why or ["مفيش خصومات"]
 
-def admin_health_table(store, today=None):
-    """جدول صحة كل الحسابات مرتب من الأضعف. بيرجع قايمة dicts."""
-    users = (store or {}).get("users", {}) or {}
-    rs = {r.get("username") for r in (store or {}).get("reset_requests", []) or []}
-    out = []
-    for u, r in users.items():
-        s, why = account_health(r, today, u in rs)
-        band = "🔴 خطر" if s < 50 else ("🟡 انتبه" if s < 80 else "🟢 كويس")
-        out.append({"المستخدم": u, "الدرجة (تقدير)": s, "الحالة": band, "الأسباب": "، ".join(why)})
-    return sorted(out, key=lambda x: (x["الدرجة (تقدير)"], x["المستخدم"]))
-
 def admin_week_plan(store, today=None):
-    """خطة الأسبوع: إجراءات مرتبة بالأولوية، كل واحدة بسببها. مسودات بس."""
+    """خطة أسبوع بفئات مجمّعة، من غير أسماء. العدّادات الصغيرة بتتخفي."""
     ins = admin_insights(store, today)
-    tbl = admin_health_table(store, today)
+    if ins["insufficient"]:
+        return [{"أولوية": "-", "الإجراء": ADMIN_INSUFFICIENT, "السبب": "العينة " + str(ins["total"]) + " من " + str(ADMIN_K)}]
+    c = ins["counts"]; n = ins["total"]
     plan = []
-    for u in ins["open_resets"]:
-        plan.append((1, f"غيّر كلمة سر @{u} وابعتها بطريقة آمنة", "طلب إعادة تعيين مفتوح (مقاس)"))
-    for u in ins["expired_enabled"]:
-        plan.append((1, f"جدّد أو عطّل @{u}", "منتهي ومفعّل (مقاس)"))
-    for u in ins["expiring7"]:
-        plan.append((2, f"ابعت تذكير تجديد لـ @{u}", "ينتهي خلال 7 أيام (مقاس)"))
-    for row in tbl:
-        if row["الحالة"].startswith("🔴") and row["المستخدم"] not in ins["open_resets"] and row["المستخدم"] not in ins["expired_enabled"]:
-            plan.append((2, f"كلّم @{row['المستخدم']} مباشرة", "درجة الصحة " + str(row["الدرجة (تقدير)"]) + ": " + row["الأسباب"]))
-    for u in ins["never_logged_in"]:
-        plan.append((3, f"ابعت ترحيب قصير لـ @{u}", "عمره ما دخل (مقاس)"))
-    if ins["total"] and not ins["paid"]:
-        plan.append((4, "اسأل 3 عملاء إيه اللي يستاهل يدفعوا عليه قبل أي باقة", "0 مدفوع من " + str(ins["total"]) + " (مقاس)"))
+    if c["resets"]: plan.append((1, "راجع طلبات كلمة السر المفتوحة من تبويب المستخدمين", f"{admin_k(c['resets'])} من {n} (مقاس)"))
+    if c["expired_enabled"]: plan.append((1, "جدّد أو عطّل الحسابات المنتهية", f"{admin_k(c['expired_enabled'])} منتهي ومفعّل (مقاس)"))
+    if c["expiring7"]: plan.append((2, "جهّز تذكير تجديد (مسودة)", f"{admin_k(c['expiring7'])} ينتهي خلال 7 أيام (مقاس)"))
+    if c["dormant"]: plan.append((3, "اسأل عينة من الغايبين عن السبب", f"{admin_k(c['dormant'])} غايب 14 يوم+ (مقاس)"))
+    if c["never"]: plan.append((3, "راجع تجربة أول دخول", f"{admin_k(c['never'])} ما دخلش (مقاس)"))
+    if not ins["paid"]: plan.append((4, "اسأل 3 عملاء إيه اللي يستاهل الدفع قبل أي باقة", f"0 مدفوع من {n} (مقاس)"))
     plan.append((5, "اختار شاشة واحدة وحسّنها بناءً على كلام عميل فعلي", "تقدير"))
     plan.sort(key=lambda x: x[0])
-    seen, out = set(), []
-    for p, a, w in plan:
-        if a not in seen:
-            seen.add(a); out.append({"أولوية": p, "الإجراء": a, "السبب": w})
-    return out
+    return [{"أولوية": p, "الإجراء": a, "السبب": w} for p, a, w in plan]
 
 def admin_anomalies(store, today=None):
-    """شذوذ بسيط وصريح من سجل الحسابات: مفيش تعلم آلي. كل واحد معاه الرقم والمقام."""
-    t = today or dt.date.today()
     users = (store or {}).get("users", {}) or {}
+    if len(users) < ADMIN_K:
+        return [ADMIN_INSUFFICIENT]
+    t = today or dt.date.today()
     out = []
     byday = {}
-    for u, r in users.items():
+    for r in users.values():
         d = r.get("created")
         if d: byday[d] = byday.get(d, 0) + 1
-    for d, c in sorted(byday.items()):
-        if c >= 3:
-            out.append(f"تسجيل جماعي: {c} حساب اتعملوا يوم {d}. لو مش حملة منك افحصهم (مقاس).")
+    for d, cnt in sorted(byday.items()):
+        if cnt >= ADMIN_K:
+            out.append(f"تسجيل جماعي: {cnt} حساب في يوم {d}. لو مش حملة منك افحص.")
     act = [r for r in users.values() if r.get("enabled")]
-    if len(act) >= 4:
-        dorm = sum(1 for r in act if r.get("last_login") and (t - (_d(r["last_login"]) or t)).days >= 14)
-        nev = sum(1 for r in act if not r.get("last_login"))
-        if (dorm + nev) * 2 > len(act):
-            out.append(f"أكتر من نص الحسابات الشغالة خاملة: {dorm + nev} من {len(act)} (مقاس).")
+    dorm = sum(1 for r in act if r.get("last_login") and (t - (_d(r["last_login"]) or t)).days >= 14)
+    nev = sum(1 for r in act if not r.get("last_login"))
+    if act and (dorm + nev) * 2 > len(act):
+        out.append(f"أكتر من نص الحسابات الشغالة خاملة: {admin_k(dorm + nev)} من {len(act)}.")
     rq = len((store or {}).get("reset_requests", []) or [])
-    if users and rq * 3 >= len(users) and rq >= 2:
-        out.append(f"طلبات كلمة سر كتير: {rq} من {len(users)} حساب (مقاس). افحص لو فيه مشكلة دخول.")
-    return out or ["مفيش شذوذ واضح بالقواعد دي. (العينة صغيرة)"]
+    if rq * 3 >= len(users) and rq >= 2:
+        out.append(f"طلبات كلمة سر كتير: {admin_k(rq)} من {len(users)}. افحص لو فيه مشكلة دخول.")
+    return out or ["مفيش شذوذ واضح بالقواعد دي."]
 
-def admin_user_report(store, username, today=None):
-    """سؤال عن عميل واحد: بيانات الحساب بس (من غير ملفاته)."""
-    u = (username or "").strip().lower().lstrip("@")
-    users = (store or {}).get("users", {}) or {}
-    if u not in users:
-        return "مفيش حساب بالاسم ده."
-    r = users[u]
-    rs = u in {x.get("username") for x in (store or {}).get("reset_requests", []) or []}
-    s, why = account_health(r, today, rs)
-    return (f"@{u}: {r.get('name','')} | {SECTORS.get(r.get('sector'), r.get('sector',''))} | {PLANS.get(r.get('plan'), r.get('plan',''))} | "
-            f"أُنشئ {r.get('created') or '—'} | آخر دخول {r.get('last_login') or '—'} | ينتهي {r.get('expires') or 'مفتوح'} | "
-            f"{'شغال' if r.get('enabled') else 'متوقف'}. صحة الحساب (تقدير): {s}/100. {'، '.join(why)}. (من بيانات الحساب بس)")
-
-def admin_export_text(store, today=None):
-    ins = admin_insights(store, today)
-    L = [admin_briefing(ins), "", "خطة الأسبوع:"]
-    for p in admin_week_plan(store, today):
-        L.append(f"{p['أولوية']}. {p['الإجراء']} ({p['السبب']})")
-    L += ["", "شذوذ:"] + ["- " + a for a in admin_anomalies(store, today)]
-    return "\n".join(L)
-
-_old_admin_ask = admin_ask
-def admin_ask(ins, question, store=None, today=None):
-    q = (question or "").strip().lower()
-    if store is not None:
-        for u in (store.get("users") or {}):
-            if u in q:
-                return admin_user_report(store, u, today)
-        if any(w in q for w in ("خطة", "اسبوع", "أسبوع", "اعمل ايه", "أعمل إيه", "اولويات", "أولويات")):
-            return "\n".join(f"{p['أولوية']}. {p['الإجراء']} ({p['السبب']})" for p in admin_week_plan(store, today))
-        if any(w in q for w in ("شذوذ", "غريب", "anomal", "مريب")):
-            return "\n".join("- " + a for a in admin_anomalies(store, today))
-        if any(w in q for w in ("صحة", "درجة", "health")):
-            return "\n".join(f"{r['المستخدم']}: {r['الدرجة (تقدير)']} {r['الحالة']} ({r['الأسباب']})" for r in admin_health_table(store, today))
-    return _old_admin_ask(ins, question)
-
-
-# ---------- v136: قرار الصبح v2 + قمع التفعيل المقاس + صندوق تسعير افتراضي ----------
 def admin_funnel(store, today=None):
-    """قمع من اللي بيتقاس فعلاً في سجل الحسابات. اللي مش متتبع بيتكتب مش متقاس مش رقم."""
     t = today or dt.date.today()
     users = (store or {}).get("users", {}) or {}
     n = len(users)
-    en = [r for r in users.values() if r.get("enabled")]
+    nm = ["أول استيراد ناجح", "أول مسودة أوردر", "محاولات مقابل إتمام"]
+    if n < ADMIN_K:
+        return {"rows": [{"الخطوة": "بيانات غير كافية", "العدد": "-", "من": n, "النسبة": None}], "not_measured": nm, "caveat": ADMIN_INSUFFICIENT, "enabled": None}
     logged = [r for r in users.values() if r.get("last_login")]
     recent = [r for r in logged if _d(r["last_login"]) and 0 <= (t - _d(r["last_login"])).days <= 7]
     paid = [r for r in users.values() if r.get("plan") == "paid"]
-    steps = [("سجّل", n, n), ("دخل مرة على الأقل", len(logged), n), ("دخل آخر 7 أيام (مؤشر نشاط)", len(recent), n), ("مدفوع", len(paid), n)]
-    rows = [{"الخطوة": a, "العدد": b, "من": c, "النسبة": (round(100 * b / c, 1) if c else None)} for a, b, c in steps]
-    return {"rows": rows, "not_measured": ["أول استيراد ناجح", "أول مسودة أوردر", "محاولات مقابل إتمام"],
-            "caveat": ("العينة " + str(n) + " حساب: وصف مش استنتاج، ومفيش مقارنة أو A/B." if n < 10 else "العينة " + str(n) + " حساب."),
-            "enabled": len(en)}
+    rows = [{"الخطوة": a, "العدد": admin_k(b), "من": n, "النسبة": round(100 * b / n, 1)} for a, b in
+            [("سجّل", n), ("دخل مرة على الأقل", len(logged)), ("دخل آخر 7 أيام (مؤشر نشاط)", len(recent)), ("مدفوع", len(paid))]]
+    return {"rows": rows, "not_measured": nm, "caveat": "العينة " + str(n) + " حساب. مفيش مقارنة A/B.", "enabled": None}
 
 def admin_decision_brief(store, today=None):
-    """قرار واحد موصى بيه + دليلين بمقاماتهم + مكسب ومخاطرة + الفحص الجاي. قواعد، تقدير."""
     t = today or dt.date.today()
     ins = admin_insights(store, t)
-    n, act = ins["total"], ins["active"]
-    stamp = ins["today"]
-    cover = f"التغطية: {n} حساب في سجل الحسابات، مفيش بيانات استخدام"
-    if ins["open_resets"]:
-        u = ins["open_resets"][0]
-        act_, ev1 = f"غيّر كلمة سر @{u} وابعتها بطريقة آمنة", f"{len(ins['open_resets'])} طلب كلمة سر مفتوح من {n} حساب ({stamp})"
-        up, risk = "عميل يرجع يشتغل", "إرسال الكلمة بطريقة غير آمنة؛ ابعتها على قناة خاصة"
-    elif ins["expired_enabled"]:
-        u = ins["expired_enabled"][0]
-        act_, ev1 = f"جدّد أو عطّل @{u}", f"{len(ins['expired_enabled'])} حساب منتهي ومفعّل من {act} شغال ({stamp})"
-        up, risk = "اتساق الاشتراكات", "تعطيل حساب لسه محتاجه؛ اسأل العميل الأول"
-    elif ins["expiring7"]:
-        act_, ev1 = "ابعت تذكير تجديد (مسودة)", f"{len(ins['expiring7'])} حساب ينتهي خلال 7 أيام من {act} شغال ({stamp})"
-        up, risk = "تجديد مبكر", "رسالة تبان ضغط بيع؛ خليها سؤال مش عرض"
-    elif ins["never_logged_in"]:
-        act_, ev1 = "ابعت ترحيب بخطوة واحدة", f"{len(ins['never_logged_in'])} من {act} حساب شغال عمره ما دخل ({stamp})"
-        up, risk = "تفعيل حساب واحد على الأقل", "الترحيب مش هيفرق لو المشكلة في الشاشة الأولى نفسها"
-    elif ins["dormant"]:
-        act_, ev1 = "اسأل الغايبين عن السبب", f"{len(ins['dormant'])} من {act} حساب غايب 14 يوم+ ({stamp})"
-        up, risk = "معرفة سبب التوقف", "رد قليل بسبب العينة الصغيرة"
+    if ins["insufficient"]:
+        return {"action": "استنى لحد ما يوصل عدد الحسابات %d أو جرّب الديمو" % ADMIN_K, "evidence": [ADMIN_INSUFFICIENT, "العينة " + str(ins["total"]) + " من " + str(ADMIN_K)],
+                "upside": "تجنّب قرار مبني على عينة صغيرة", "risk": "التأخير في فهم المستخدمين؛ كلّم العملاء مباشرة في الوقت ده",
+                "next_check": "ارجع لما العدد يوصل %d" % ADMIN_K, "label": "تقدير بقواعد: مش توصية مؤكدة", "n": ins["total"]}
+    c, n, act, stamp = ins["counts"], ins["total"], ins["active"], ins["today"]
+    if c["resets"]:
+        a, e1, up, rk = "راجع طلبات كلمة السر المفتوحة", f"طلبات كلمة سر مفتوحة: {admin_k(c['resets'])} من {n} حساب ({stamp})", "عملاء يرجعوا يشتغلوا", "إرسال الكلمة بطريقة غير آمنة؛ استخدم قناة خاصة"
+    elif c["expired_enabled"]:
+        a, e1, up, rk = "جدّد أو عطّل الحسابات المنتهية", f"منتهية ومفعّلة: {admin_k(c['expired_enabled'])} من {act} شغال ({stamp})", "اتساق الاشتراكات", "تعطيل حساب لسه محتاجه؛ اسأل الأول"
+    elif c["expiring7"]:
+        a, e1, up, rk = "جهّز تذكير تجديد (مسودة)", f"تنتهي خلال 7 أيام: {admin_k(c['expiring7'])} من {act} شغال ({stamp})", "تجديد مبكر", "رسالة تبان ضغط بيع؛ خليها سؤال"
+    elif c["never"]:
+        a, e1, up, rk = "راجع تجربة أول دخول", f"ما دخلتش أبدًا: {admin_k(c['never'])} من {act} شغال ({stamp})", "تفعيل أكتر", "المشكلة ممكن تبقى في الشاشة الأولى نفسها"
+    elif c["dormant"]:
+        a, e1, up, rk = "اسأل عينة من الغايبين عن السبب", f"غايبة 14 يوم+: {admin_k(c['dormant'])} من {act} شغال ({stamp})", "معرفة سبب التوقف", "ردود قليلة"
     else:
-        act_, ev1 = "كلّم عميل فعّال واسأله أنهي شاشة وفّرت عليه وقت", f"مفيش تنبيهات من {n} حساب ({stamp})"
-        up, risk = "ترتيب التطوير على كلام حقيقي", "رأي عميل واحد مش دليل"
-    ev2 = f"المدفوع {ins['paid']} من {n}" + (f" ({ins['paid_share']}%)" if ins["paid_share"] is not None else "") + "؛ " + cover
-    return {"action": act_, "evidence": [ev1, ev2], "upside": up, "risk": risk,
-            "next_check": "ارجع بعد 7 أيام وشوف نفس المؤشر (" + (t + dt.timedelta(days=7)).isoformat() + ")",
-            "label": "تقدير بقواعد: مش توصية مؤكدة", "n": n}
+        a, e1, up, rk = "كلّم عملاء فعّالين واسألهم أنهي شاشة وفّرت وقت", f"مفيش تنبيهات من {n} حساب ({stamp})", "ترتيب التطوير على كلام حقيقي", "رأي واحد مش دليل"
+    e2 = f"المدفوع {ins['paid']} من {n} ({ins['paid_share']}%)؛ التغطية: سجل الحسابات بس، مفيش بيانات استخدام"
+    return {"action": a, "evidence": [e1, e2], "upside": up, "risk": rk, "next_check": "ارجع بعد 7 أيام (" + (t + dt.timedelta(days=7)).isoformat() + ")", "label": "تقدير بقواعد: مش توصية مؤكدة", "n": n}
 
 def pricing_sandbox(price_egp, base_accounts, conversion_pct, monthly_cost_egp):
-    """حاسبة افتراضية بالجنيه المصري فقط. كل المخرجات افتراضية، مش بتغيّر باقات ولا بتبعت أسعار."""
     try:
         p, b, c, k = float(price_egp), int(base_accounts), float(conversion_pct), float(monthly_cost_egp)
     except Exception:
@@ -5917,6 +5840,49 @@ def pricing_sandbox(price_egp, base_accounts, conversion_pct, monthly_cost_egp):
     payers = int(round(b * c / 100))
     rev = round(payers * p, 2)
     be = int(-(-k // p)) if k > 0 else 0
-    return {"currency": "EGP", "hypothetical": True, "payers": payers, "monthly_revenue": rev,
-            "monthly_cost": k, "net": round(rev - k, 2), "break_even_payers": be,
+    return {"currency": "EGP", "hypothetical": True, "payers": payers, "monthly_revenue": rev, "monthly_cost": k, "net": round(rev - k, 2), "break_even_payers": be,
             "note": "افتراضي مش فعلي. الأسعار دي مش متحققة من السوق، ومفيش حاجة اتغيّرت في الباقات."}
+
+_ADMIN_INTENTS = [
+    (("ملخص", "صباح", "briefing", "النهارده", "النهاردة", "اخبار", "أخبار"), "brief"),
+    (("خطر", "مشكل", "تنبيه", "انتبه", "عاجل"), "alerts"),
+    (("نمو", "تسجيل", "جديد", "توقع", "اتجاه"), "growth"),
+    (("باقة", "سعر", "تسعير", "مدفوع", "دفع", "تحويل", "ايراد", "إيراد"), "pricing"),
+    (("غايب", "خامل", "نشاط", "تجديد", "انتهاء"), "churn"),
+    (("خطة", "اسبوع", "أسبوع", "أولويات", "اولويات"), "plan"),
+    (("شذوذ", "غريب", "مريب"), "anom"),
+    (("صحة", "درجة"), "health"),
+    (("رسالة", "مسودة", "اكتب"), "drafts"),
+    (("فكرة", "أفكار", "افكار", "استراتيجية", "تسويق", "محتوى"), "ideas"),
+]
+
+def admin_ask(ins, question, store=None, today=None):
+    """راوتر كلمات مفتاحية. كل الردود مجمّعة. أي اسم حساب في السؤال بيتجاهل ومش بيتعمل عليه تقرير."""
+    q = (question or "").strip().lower()
+    if not q:
+        return "اكتب سؤالك: ملخص، تنبيهات، نمو، باقات، خمول، خطة الأسبوع، شذوذ، صحة، مسودات، أفكار."
+    kind = next((k for keys, k in _ADMIN_INTENTS if any(w in q for w in keys)), None)
+    if kind is None:
+        return "ده برا اللي أقدر أحسبه (أرقام مجمّعة من سجل الحسابات). اسأل عن: ملخص، تنبيهات، نمو، باقات، خمول، خطة، شذوذ، صحة، مسودات، أفكار. ومبجاوبش عن حساب بعينه هنا."
+    if ins.get("insufficient") and kind not in ("pricing", "ideas"):
+        return ADMIN_INSUFFICIENT
+    if kind == "brief": return admin_briefing(ins)
+    if kind == "alerts": return "\n".join(f"- [{s}] {t}. {a}" for s, t, a in ins["alerts"]) or "مفيش تنبيهات."
+    if kind == "growth": return f"تسجيلات آخر 4 أسابيع: {ins['weekly_signups']}. {ins['forecast_label']}"
+    if kind == "pricing":
+        return ("مفيش سعر متحقق من السوق عندي. جرّب صندوق التسعير الافتراضي بالجنيه. " + ("" if ins.get("insufficient") else f"المدفوع {ins['paid']} من {ins['total']}.") + " (تقدير)")
+    if kind == "churn":
+        c = ins["counts"]; return f"غايبين 14 يوم+: {admin_k(c['dormant'])} | ما دخلوش: {admin_k(c['never'])} | ينتهوا خلال 7 أيام: {admin_k(c['expiring7'])} | منتهي ومفعّل: {admin_k(c['expired_enabled'])} (من {ins['active']} شغال)."
+    if kind == "plan": return "\n".join(f"{p['أولوية']}. {p['الإجراء']} ({p['السبب']})" for p in admin_week_plan(store, today))
+    if kind == "anom": return "\n".join("- " + a for a in admin_anomalies(store, today))
+    if kind == "health": return "\n".join(f"{r['الشريحة']}: {r['العدد']} من {r['من']}" for r in admin_health_summary(store, today))
+    if kind == "drafts": return "\n\n".join(f"✉️ {k}:\n{v}" for k, v in ins["drafts"].items()) + "\n(مسودات عامة بس: انت اللي تراجع وتبعت.)"
+    return "\n".join("- " + x for x in ins["ideas"])
+
+def admin_export_text(store, today=None):
+    ins = admin_insights(store, today)
+    L = [admin_briefing(ins), "", "خطة الأسبوع:"]
+    for p in admin_week_plan(store, today):
+        L.append(f"{p['أولوية']}. {p['الإجراء']} ({p['السبب']})")
+    L += ["", "شذوذ:"] + ["- " + a for a in admin_anomalies(store, today)]
+    return "\n".join(L)

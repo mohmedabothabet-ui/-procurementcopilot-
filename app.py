@@ -175,7 +175,7 @@ def _open_reset_requests():
 
 def _entrance_screen():
     """بوابة التطبيق: دخول بحساب / إنشاء حساب / استرجاع بيانات / دخول أدمن. كلمة سر واحدة للكل خلاص مفيش."""
-    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 136 - مساعد الأدمن: قرار الصبح وقمع التفعيل وصندوق التسعير</span>
+    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 137 - مساعد الأدمن مجمّع فقط وبيانات غير كافية تحت 10</span>
 <h1>مساعد الصيدلي</h1>
 <p>مشتريات صيدليتك في مكان واحد: المخزون، العروض، المقارنة، والأسعار. بياناتك محلية افتراضيًا: الملف على جهازك، والحفظ السحابي اختياري وبتفتحه إنت.</p>
 </div>""", unsafe_allow_html=True)
@@ -933,6 +933,11 @@ _CHANGELOG = [
     ("90", "استوديو تحركات الأسعار", [
         "📈 في «استوديو التقارير»: مسودة «تحركات الأسعار» (الأعلى ارتفاعًا والأعلى انخفاضًا) من سجل عروضك إنت — بتتجهز بس لو الصنف له عرضين بسعرين مختلفين، ومفيش أسماء موردين. تراجعها وتنشرها بنفسك.",
     ]),
+    ("137", "مساعد الأدمن مجمّع فقط وبيانات غير كافية تحت 10", [
+        "تصحيح: في v135 وv136 المساعد كان بيرجّع تقارير باسم الحساب وخطوات شخصية (طلب كلمة سر لعميل بعينه، ترحيب لعميل بعينه). اتشالوا. المساعد دلوقتي بيعرض أرقام مجمّعة بس.",
+        "أي عدّاد أصغر من 10 بيظهر «أقل من 10». ولو عدد الحسابات أقل من 10 المساعد بيقول «بيانات غير كافية» وبيعرض ديمو بيانات مصنوعة لو شغّلته.",
+        "الملخص والتنزيل والأسئلة كلهم مجمّعين: مفيش اسم حساب ولا طلب فردي ولا سؤال عن حساب بعينه. صفحة إدارة المستخدمين نفسها زي ما هي.",
+    ]),
     ("136", "مساعد الأدمن: قرار الصبح وقمع التفعيل وصندوق التسعير", [
         "«قرار الصبح»: إجراء واحد موصى بيه ودليلين بمقاماتهم وتاريخهم، ومكسب ومخاطرة والفحص الجاي. قواعد مكتوب إنها تقدير.",
         "«قمع التفعيل»: سجّل، دخل، دخل آخر 7 أيام، مدفوع، من سجل الحسابات. أول استيراد وأول مسودة أوردر مكتوبين «مش متقاس» لأنهم مش متتبعين، ومفيش مقارنة على عينة صغيرة.",
@@ -1233,7 +1238,7 @@ def _go(p):
     st.session_state["_page"] = p
 
 if _page == "home":
-    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 136 - مساعد الأدمن: قرار الصبح وقمع التفعيل وصندوق التسعير</span>
+    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 137 - مساعد الأدمن مجمّع فقط وبيانات غير كافية تحت 10</span>
 <h1>مساعد الصيدلي</h1>
 <p>مشتريات صيدليتك في مكان واحد: المخزون، العروض، المقارنة، والأسعار - من ملفك على جهازك.</p>
 </div>""", unsafe_allow_html=True)
@@ -3520,34 +3525,42 @@ if _page == "accounts":
                 (st.success if _ok else st.error)(_m)
                 if _ok: _acc_sync((_un or "").strip().lower())
     with _tab4:
-        _ins = admin_insights(_store)
+        _ast = _store
+        _demo = False
+        if len(_store.get("users", {})) < ADMIN_K:
+            st.warning(ADMIN_INSUFFICIENT)
+            _demo = st.toggle("🧪 اعرض ديمو تجريبي (بيانات مصنوعة، مش حساباتك)", key="admin_demo_on")
+            if _demo:
+                _ast = admin_demo_store()
+                st.info("🧪 دي بيانات تجريبية مصنوعة لعرض شكل المساعد بس.")
+        _ins = admin_insights(_ast)
         st.caption("🔒 " + _ins["privacy"])
-        st.markdown("##### 📋 ملخص النهارده")
-        st.code(admin_briefing(_ins), language=None)
-        _m1, _m2, _m3, _m4 = st.columns(4)
-        _m1.metric("شغال من الإجمالي", f"{_ins['active']} / {_ins['total']}")
-        _m2.metric("مدفوع من الإجمالي", f"{_ins['paid']} / {_ins['total']}")
-        _m3.metric("جديد 7 أيام", _ins["new7"])
-        _m4.metric("طلبات كلمة سر", len(_ins["open_resets"]))
-        st.markdown("##### ⚠️ تنبيهات")
-        for _s, _t, _a in _ins["alerts"] or [("-", "مفيش تنبيهات دلوقتي.", "")]:
-            st.markdown(f"- **{_s}**: {_t}. {_a}")
-        st.markdown("##### 📈 تسجيلات آخر 4 أسابيع")
-        st.bar_chart(pd.DataFrame({"تسجيلات": _ins["weekly_signups"]}, index=["قبل 4 أسابيع", "قبل 3", "قبل 2", "الأسبوع ده"]))
-        st.caption(_ins["forecast_label"])
+        if not _ins["insufficient"]:
+            st.markdown("##### 📋 ملخص النهارده")
+            st.code(admin_briefing(_ins), language=None)
+            _m1, _m2, _m3 = st.columns(3)
+            _m1.metric("شغال من الإجمالي", f"{_ins['active']} / {_ins['total']}")
+            _m2.metric("مدفوع من الإجمالي", f"{_ins['paid']} / {_ins['total']}")
+            _m3.metric("جديد 7 أيام", admin_k(_ins["new7"]))
+            st.markdown("##### ⚠️ تنبيهات")
+            for _s, _t, _a in _ins["alerts"] or [("-", "مفيش تنبيهات دلوقتي.", "")]:
+                st.markdown(f"- **{_s}**: {_t}. {_a}")
+            st.markdown("##### 📈 تسجيلات آخر 4 أسابيع")
+            st.bar_chart(pd.DataFrame({"تسجيلات": _ins["weekly_signups"]}, index=["قبل 4 أسابيع", "قبل 3", "قبل 2", "الأسبوع ده"]))
+            st.caption(_ins["forecast_label"])
         st.markdown("##### 🎯 قرار الصبح")
-        _db = admin_decision_brief(_store)
+        _db = admin_decision_brief(_ast)
         st.success("**الإجراء:** " + _db["action"])
         st.markdown("- دليل 1: " + _db["evidence"][0] + "\n- دليل 2: " + _db["evidence"][1] + "\n- المكسب: " + _db["upside"] + "\n- المخاطرة: " + _db["risk"] + "\n- الفحص الجاي: " + _db["next_check"])
         st.caption(_db["label"])
         st.markdown("##### 🪜 قمع التفعيل (من المتقاس بس)")
-        _fn = admin_funnel(_store)
+        _fn = admin_funnel(_ast)
         st.dataframe(pd.DataFrame(_fn["rows"]), use_container_width=True, hide_index=True)
         st.caption("مش متقاس: " + "، ".join(_fn["not_measured"]) + ". " + _fn["caveat"])
         st.markdown("##### 💰 صندوق التسعير (افتراضي، جنيه مصري فقط)")
         _pc1, _pc2, _pc3, _pc4 = st.columns(4)
         _pp = _pc1.number_input("سعر الباقة الشهري (ج.م)", min_value=0.0, value=500.0, step=50.0, key="px_price")
-        _pb = _pc2.number_input("عدد الحسابات المفترض", min_value=0, value=int(_ins["total"]) or 10, step=1, key="px_base")
+        _pb = _pc2.number_input("عدد الحسابات المفترض", min_value=0, value=10, step=1, key="px_base")
         _pcv = _pc3.number_input("نسبة اللي يدفعوا % (افتراض)", min_value=0.0, max_value=100.0, value=20.0, step=5.0, key="px_conv")
         _pk = _pc4.number_input("تكلفة شهرية (ج.م)", min_value=0.0, value=0.0, step=50.0, key="px_cost")
         _px = pricing_sandbox(_pp, _pb, _pcv, _pk)
@@ -3555,23 +3568,24 @@ if _page == "accounts":
             st.warning("المدخلات مش صالحة (السعر لازم أكبر من صفر).")
         else:
             st.info(f"افتراضي: {_px['payers']} دافع × {_pp:g} ج.م = {_px['monthly_revenue']:g} ج.م شهريًا، الصافي {_px['net']:g} ج.م، نقطة التعادل {_px['break_even_payers']} دافع. {_px['note']}")
-        st.markdown("##### 🩺 صحة الحسابات (تقدير بقواعد معلنة)")
-        st.dataframe(pd.DataFrame(admin_health_table(_store)), use_container_width=True, hide_index=True)
+        st.markdown("##### 🩺 صحة الحسابات (شرائح مجمّعة، تقدير)")
+        st.dataframe(pd.DataFrame(admin_health_summary(_ast)), use_container_width=True, hide_index=True)
         st.markdown("##### 🗓️ خطة الأسبوع")
-        st.dataframe(pd.DataFrame(admin_week_plan(_store)), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(admin_week_plan(_ast)), use_container_width=True, hide_index=True)
         st.markdown("##### 🔎 شذوذ")
-        for _an in admin_anomalies(_store):
+        for _an in admin_anomalies(_ast):
             st.markdown("- " + _an)
-        st.download_button("⬇️ نزّل الملخص والخطة (نص)", admin_export_text(_store).encode("utf-8"), file_name="ملخص_الأدمن.txt", mime="text/plain", key="admin_dl")
-        st.markdown("##### ✉️ مسودات (مراجعة وإرسال منك)")
-        for _k, _v in _ins["drafts"].items():
-            with st.expander(_k):
-                st.code(_v, language=None)
-        st.markdown("##### 💬 اسأل المساعد")
-        _aq = st.text_input("اكتب سؤالك (ملخص، تنبيهات، نمو، باقات، خاملين، دعم، مسودات، أفكار)", key="admin_ai_q")
+        st.download_button("⬇️ نزّل الملخص والخطة (نص مجمّع)", admin_export_text(_ast).encode("utf-8"), file_name="ملخص_الأدمن.txt", mime="text/plain", key="admin_dl")
+        if not _ins["insufficient"]:
+            st.markdown("##### ✉️ مسودات عامة (مراجعة وإرسال منك)")
+            for _k2, _v in _ins["drafts"].items():
+                with st.expander(_k2):
+                    st.code(_v, language=None)
+        st.markdown("##### 💬 اسأل المساعد (أرقام مجمّعة بس)")
+        _aq = st.text_input("اكتب سؤالك (ملخص، تنبيهات، نمو، باقات، خمول، خطة، شذوذ، صحة، مسودات، أفكار)", key="admin_ai_q")
         if _aq:
-            st.info(admin_ask(_ins, _aq, _store))
-        st.caption("مساعد قواعد مجاني بيحسب من سجل الحسابات. مش ذكاء توليدي، ومش بيشوف ملفات حد.")
+            st.info(admin_ask(_ins, _aq, _ast))
+        st.caption("مساعد قواعد مجاني بيحسب أرقام مجمّعة من سجل الحسابات. مش ذكاء توليدي، ومش بيشوف ملفات حد، ومش بيجاوب عن حساب بعينه.")
     with _tab3:
         st.caption("دخول شغال على نفس قاعدة الحسابات، وطلب إعادة التعيين بيظهر للأدمن في تبويب «المستخدمين» (مفيش إيميل أوتوماتيك لسه).")
         with st.form("acc_login"):
@@ -3619,4 +3633,4 @@ if _page == "download":
     _url = "[InternetShortcut]\nURL=https://settings-ah7vk2ocovismrnuswjnbp.streamlit.app/\n"
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
-st.caption(f"نسخة 136 · Streamlit {st.__version__}")
+st.caption(f"نسخة 137 · Streamlit {st.__version__}")
