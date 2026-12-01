@@ -40,7 +40,6 @@ if True:
     _de_swipe._v66_swipe = True
     st.data_editor = _de_swipe
 st.markdown("""<style>
-@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap');
 [data-testid="stDataFrame"]{padding-top:30px;background:transparent;border-radius:12px}
 
 body,.stApp{direction:rtl;text-align:right;font-family:'Cairo',system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif}
@@ -82,7 +81,34 @@ div[role="radiogroup"] button,[data-testid="stPills"] button{min-height:42px!imp
   [data-testid="stHorizontalBlock"]:has(> div:nth-child(4)) > div{min-width:calc(50% - .5rem)!important;flex:1 1 calc(50% - .5rem)!important}
   [data-testid="stHorizontalBlock"]:has(> div:nth-child(3):last-child) > div{min-width:calc(33% - .5rem)!important;flex:1 1 calc(33% - .5rem)!important}
 }
+/* ---------- v138: صقل بصري عالمي ---------- */
+:root{--pa-ink:#0f2b2c;--pa-mute:#5a6b6b;--pa-line:rgba(13,115,119,.16);--pa-bg:#f5fafa;--pa-card:#ffffff;--pa-r:16px;--pa-sh:0 1px 2px rgba(15,40,40,.05),0 8px 24px rgba(15,40,40,.07)}
+html{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;scroll-behavior:smooth}
+.stApp{background:radial-gradient(1200px 500px at 85% -10%,rgba(20,145,155,.10),transparent 60%),linear-gradient(180deg,var(--pa-bg),#fff 420px)}
+.block-container{line-height:1.75}
+[data-testid="stMarkdownContainer"] p,[data-testid="stMarkdownContainer"] li{line-height:1.8}
+h1,h2,h3{letter-spacing:-.01em;color:var(--pa-ink)}
+[data-testid="stVerticalBlockBorderWrapper"]{border-radius:var(--pa-r)!important;border:1px solid var(--pa-line)!important;box-shadow:var(--pa-sh)!important;background:var(--pa-card)}
+[data-testid="stMetric"]{border:1px solid var(--pa-line);background:linear-gradient(180deg,rgba(13,115,119,.06),rgba(13,115,119,.02))}
+[data-testid="stMetricValue"],[data-testid="stDataFrame"],td,th{font-variant-numeric:tabular-nums}
+[data-testid="stMetricValue"]{font-weight:800;color:#0d7377}
+.stButton>button,.stDownloadButton>button{transition:transform .18s cubic-bezier(.2,.7,.2,1),box-shadow .18s ease,border-color .18s ease}
+.stButton>button:active,.stDownloadButton>button:active{transform:translateY(0) scale(.985)}
+.stButton>button[kind="primary"]{box-shadow:0 6px 18px rgba(13,115,119,.32)}
+.stButton>button[kind="primary"]:hover{filter:brightness(1.06);box-shadow:0 10px 26px rgba(13,115,119,.38)}
+.stTextInput input:focus,.stNumberInput input:focus,.stTextArea textarea:focus{border-color:#0d7377!important;box-shadow:0 0 0 3px rgba(13,115,119,.18)!important}
+button[role="tab"]{font-weight:700!important;border-radius:10px 10px 0 0;transition:background .18s ease,color .18s ease}
+button[role="tab"][aria-selected="true"]{color:#0d7377!important}
+div[data-baseweb="tab-list"]{gap:.25rem;border-bottom:1px solid var(--pa-line);overflow-x:auto;scrollbar-width:none}
+div[data-baseweb="tab-list"]::-webkit-scrollbar{display:none}
+div[data-baseweb="tab-highlight"]{background:linear-gradient(90deg,#0d7377,#14919b)!important;height:3px!important;border-radius:3px}
+[data-testid="stDataFrame"]{border:1px solid var(--pa-line);box-shadow:var(--pa-sh)}
+[data-testid="stAlert"]{border:1px solid var(--pa-line)}
+::selection{background:rgba(20,145,155,.25)}
+@media (min-width:900px){.block-container{padding-top:2rem}}
+@media (max-width:640px){.block-container{padding-bottom:6rem}[data-testid="stVerticalBlockBorderWrapper"]{box-shadow:0 1px 6px rgba(15,40,40,.08)!important}}
 </style>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap">
 <link rel="apple-touch-icon" href="https://raw.githubusercontent.com/mohmedabothabet-ui/-procurementcopilot-/main/icon_180.png">
 <meta name="theme-color" content="#0d7377">
 <meta name="mobile-web-app-capable" content="yes">
@@ -175,7 +201,7 @@ def _open_reset_requests():
 
 def _entrance_screen():
     """بوابة التطبيق: دخول بحساب / إنشاء حساب / استرجاع بيانات / دخول أدمن. كلمة سر واحدة للكل خلاص مفيش."""
-    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 137 - مساعد الأدمن مجمّع فقط وبيانات غير كافية تحت 10</span>
+    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 138 - صقل بصري وتحميل أسرع</span>
 <h1>مساعد الصيدلي</h1>
 <p>مشتريات صيدليتك في مكان واحد: المخزون، العروض، المقارنة، والأسعار. بياناتك محلية افتراضيًا: الملف على جهازك، والحفظ السحابي اختياري وبتفتحه إنت.</p>
 </div>""", unsafe_allow_html=True)
@@ -933,6 +959,11 @@ _CHANGELOG = [
     ("90", "استوديو تحركات الأسعار", [
         "📈 في «استوديو التقارير»: مسودة «تحركات الأسعار» (الأعلى ارتفاعًا والأعلى انخفاضًا) من سجل عروضك إنت — بتتجهز بس لو الصنف له عرضين بسعرين مختلفين، ومفيش أسماء موردين. تراجعها وتنشرها بنفسك.",
     ]),
+    ("138", "صقل بصري وتحميل أسرع", [
+        "شكل أنضف: نظام ألوان وظلال موحّد، بطاقات وجداول بحدود ناعمة، أرقام بعرض ثابت، تبويبات بخط تحديد واضح، وتركيز لوحة المفاتيح أوضح.",
+        "تحميل أسرع: الخط بقى يتحمّل بدون ما يوقف رسم الصفحة. الحركة هادية وبتتوقف لو جهازك مضبوط على تقليل الحركة.",
+        "مفيش تغيير في المنطق ولا في البيانات.",
+    ]),
     ("137", "مساعد الأدمن مجمّع فقط وبيانات غير كافية تحت 10", [
         "تصحيح: في v135 وv136 المساعد كان بيرجّع تقارير باسم الحساب وخطوات شخصية (طلب كلمة سر لعميل بعينه، ترحيب لعميل بعينه). اتشالوا. المساعد دلوقتي بيعرض أرقام مجمّعة بس.",
         "أي عدّاد أصغر من 10 بيظهر «أقل من 10». ولو عدد الحسابات أقل من 10 المساعد بيقول «بيانات غير كافية» وبيعرض ديمو بيانات مصنوعة لو شغّلته.",
@@ -1238,7 +1269,7 @@ def _go(p):
     st.session_state["_page"] = p
 
 if _page == "home":
-    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 137 - مساعد الأدمن مجمّع فقط وبيانات غير كافية تحت 10</span>
+    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 138 - صقل بصري وتحميل أسرع</span>
 <h1>مساعد الصيدلي</h1>
 <p>مشتريات صيدليتك في مكان واحد: المخزون، العروض، المقارنة، والأسعار - من ملفك على جهازك.</p>
 </div>""", unsafe_allow_html=True)
@@ -3633,4 +3664,4 @@ if _page == "download":
     _url = "[InternetShortcut]\nURL=https://settings-ah7vk2ocovismrnuswjnbp.streamlit.app/\n"
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
-st.caption(f"نسخة 137 · Streamlit {st.__version__}")
+st.caption(f"نسخة 138 · Streamlit {st.__version__}")
