@@ -3925,7 +3925,7 @@ def user_data_load(url, key, token):
         return None, e
     return r, None
 
-BUILD_ID = "134"
+BUILD_ID = "135"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
@@ -5735,3 +5735,124 @@ def admin_ask(ins, question):
     if kind == "drafts":
         return "\n\n".join(f"✉️ {k}:\n{v}" for k, v in ins["drafts"].items()) + "\n(مسودات بس: انت اللي تراجع وتبعت.)"
     return "\n".join("- " + x for x in ins["ideas"])
+
+
+# ---------- v135: صحة العميل + خطة الأسبوع + شذوذ + أسئلة عن عميل (من سجل الحسابات بس) ----------
+def account_health(rec, today=None, has_reset=False):
+    """درجة 0-100 بقواعد معلنة (تقدير). كل خصم مكتوب سببه. مفيش بيانات ملف."""
+    t = today or dt.date.today()
+    score, why = 100, []
+    if not rec.get("enabled"):
+        return 0, ["الحساب متوقف"]
+    ll = _d(rec.get("last_login")) if rec.get("last_login") else None
+    if ll is None:
+        score -= 40; why.append("عمره ما دخل (-40)")
+    else:
+        g = (t - ll).days
+        if g >= 30: score -= 40; why.append(f"غايب {g} يوم (-40)")
+        elif g >= 14: score -= 25; why.append(f"غايب {g} يوم (-25)")
+        elif g >= 7: score -= 10; why.append(f"آخر دخول من {g} أيام (-10)")
+    ex = _d(rec.get("expires")) if rec.get("expires") else None
+    if ex is not None:
+        left = (ex - t).days
+        if left < 0: score -= 35; why.append("الاشتراك منتهي (-35)")
+        elif left <= 7: score -= 15; why.append(f"ينتهي بعد {left} يوم (-15)")
+    if has_reset:
+        score -= 10; why.append("طلب كلمة سر مفتوح (-10)")
+    return max(0, score), why or ["مفيش خصومات"]
+
+def admin_health_table(store, today=None):
+    """جدول صحة كل الحسابات مرتب من الأضعف. بيرجع قايمة dicts."""
+    users = (store or {}).get("users", {}) or {}
+    rs = {r.get("username") for r in (store or {}).get("reset_requests", []) or []}
+    out = []
+    for u, r in users.items():
+        s, why = account_health(r, today, u in rs)
+        band = "🔴 خطر" if s < 50 else ("🟡 انتبه" if s < 80 else "🟢 كويس")
+        out.append({"المستخدم": u, "الدرجة (تقدير)": s, "الحالة": band, "الأسباب": "، ".join(why)})
+    return sorted(out, key=lambda x: (x["الدرجة (تقدير)"], x["المستخدم"]))
+
+def admin_week_plan(store, today=None):
+    """خطة الأسبوع: إجراءات مرتبة بالأولوية، كل واحدة بسببها. مسودات بس."""
+    ins = admin_insights(store, today)
+    tbl = admin_health_table(store, today)
+    plan = []
+    for u in ins["open_resets"]:
+        plan.append((1, f"غيّر كلمة سر @{u} وابعتها بطريقة آمنة", "طلب إعادة تعيين مفتوح (مقاس)"))
+    for u in ins["expired_enabled"]:
+        plan.append((1, f"جدّد أو عطّل @{u}", "منتهي ومفعّل (مقاس)"))
+    for u in ins["expiring7"]:
+        plan.append((2, f"ابعت تذكير تجديد لـ @{u}", "ينتهي خلال 7 أيام (مقاس)"))
+    for row in tbl:
+        if row["الحالة"].startswith("🔴") and row["المستخدم"] not in ins["open_resets"] and row["المستخدم"] not in ins["expired_enabled"]:
+            plan.append((2, f"كلّم @{row['المستخدم']} مباشرة", "درجة الصحة " + str(row["الدرجة (تقدير)"]) + ": " + row["الأسباب"]))
+    for u in ins["never_logged_in"]:
+        plan.append((3, f"ابعت ترحيب قصير لـ @{u}", "عمره ما دخل (مقاس)"))
+    if ins["total"] and not ins["paid"]:
+        plan.append((4, "اسأل 3 عملاء إيه اللي يستاهل يدفعوا عليه قبل أي باقة", "0 مدفوع من " + str(ins["total"]) + " (مقاس)"))
+    plan.append((5, "اختار شاشة واحدة وحسّنها بناءً على كلام عميل فعلي", "تقدير"))
+    plan.sort(key=lambda x: x[0])
+    seen, out = set(), []
+    for p, a, w in plan:
+        if a not in seen:
+            seen.add(a); out.append({"أولوية": p, "الإجراء": a, "السبب": w})
+    return out
+
+def admin_anomalies(store, today=None):
+    """شذوذ بسيط وصريح من سجل الحسابات: مفيش تعلم آلي. كل واحد معاه الرقم والمقام."""
+    t = today or dt.date.today()
+    users = (store or {}).get("users", {}) or {}
+    out = []
+    byday = {}
+    for u, r in users.items():
+        d = r.get("created")
+        if d: byday[d] = byday.get(d, 0) + 1
+    for d, c in sorted(byday.items()):
+        if c >= 3:
+            out.append(f"تسجيل جماعي: {c} حساب اتعملوا يوم {d}. لو مش حملة منك افحصهم (مقاس).")
+    act = [r for r in users.values() if r.get("enabled")]
+    if len(act) >= 4:
+        dorm = sum(1 for r in act if r.get("last_login") and (t - (_d(r["last_login"]) or t)).days >= 14)
+        nev = sum(1 for r in act if not r.get("last_login"))
+        if (dorm + nev) * 2 > len(act):
+            out.append(f"أكتر من نص الحسابات الشغالة خاملة: {dorm + nev} من {len(act)} (مقاس).")
+    rq = len((store or {}).get("reset_requests", []) or [])
+    if users and rq * 3 >= len(users) and rq >= 2:
+        out.append(f"طلبات كلمة سر كتير: {rq} من {len(users)} حساب (مقاس). افحص لو فيه مشكلة دخول.")
+    return out or ["مفيش شذوذ واضح بالقواعد دي. (العينة صغيرة)"]
+
+def admin_user_report(store, username, today=None):
+    """سؤال عن عميل واحد: بيانات الحساب بس (من غير ملفاته)."""
+    u = (username or "").strip().lower().lstrip("@")
+    users = (store or {}).get("users", {}) or {}
+    if u not in users:
+        return "مفيش حساب بالاسم ده."
+    r = users[u]
+    rs = u in {x.get("username") for x in (store or {}).get("reset_requests", []) or []}
+    s, why = account_health(r, today, rs)
+    return (f"@{u}: {r.get('name','')} | {SECTORS.get(r.get('sector'), r.get('sector',''))} | {PLANS.get(r.get('plan'), r.get('plan',''))} | "
+            f"أُنشئ {r.get('created') or '—'} | آخر دخول {r.get('last_login') or '—'} | ينتهي {r.get('expires') or 'مفتوح'} | "
+            f"{'شغال' if r.get('enabled') else 'متوقف'}. صحة الحساب (تقدير): {s}/100. {'، '.join(why)}. (من بيانات الحساب بس)")
+
+def admin_export_text(store, today=None):
+    ins = admin_insights(store, today)
+    L = [admin_briefing(ins), "", "خطة الأسبوع:"]
+    for p in admin_week_plan(store, today):
+        L.append(f"{p['أولوية']}. {p['الإجراء']} ({p['السبب']})")
+    L += ["", "شذوذ:"] + ["- " + a for a in admin_anomalies(store, today)]
+    return "\n".join(L)
+
+_old_admin_ask = admin_ask
+def admin_ask(ins, question, store=None, today=None):
+    q = (question or "").strip().lower()
+    if store is not None:
+        for u in (store.get("users") or {}):
+            if u in q:
+                return admin_user_report(store, u, today)
+        if any(w in q for w in ("خطة", "اسبوع", "أسبوع", "اعمل ايه", "أعمل إيه", "اولويات", "أولويات")):
+            return "\n".join(f"{p['أولوية']}. {p['الإجراء']} ({p['السبب']})" for p in admin_week_plan(store, today))
+        if any(w in q for w in ("شذوذ", "غريب", "anomal", "مريب")):
+            return "\n".join("- " + a for a in admin_anomalies(store, today))
+        if any(w in q for w in ("صحة", "درجة", "health")):
+            return "\n".join(f"{r['المستخدم']}: {r['الدرجة (تقدير)']} {r['الحالة']} ({r['الأسباب']})" for r in admin_health_table(store, today))
+    return _old_admin_ask(ins, question)
