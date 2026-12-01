@@ -175,7 +175,7 @@ def _open_reset_requests():
 
 def _entrance_screen():
     """بوابة التطبيق: دخول بحساب / إنشاء حساب / استرجاع بيانات / دخول أدمن. كلمة سر واحدة للكل خلاص مفيش."""
-    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 132 - رفض الملف التالف قبل الاستبدال</span>
+    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 133 - حماية من الكتابة فوق نسخة أحدث + استلام بباتش + سعر الفاتورة</span>
 <h1>مساعد الصيدلي</h1>
 <p>مشتريات صيدليتك في مكان واحد: المخزون، العروض، المقارنة، والأسعار. بياناتك محلية افتراضيًا: الملف على جهازك، والحفظ السحابي اختياري وبتفتحه إنت.</p>
 </div>""", unsafe_allow_html=True)
@@ -903,13 +903,14 @@ def _save_reminder(page):
                 if _sb_url2:
                     import base64 as _b64a
                     st.session_state["mydata_audit"] = audit_add(st.session_state.get("mydata_audit"), "محاولة حفظ سحابي", "بدأ الإرسال، النتيجة تظهر في الجلسة بعد الرد")
-                    _ok2, _err2 = user_data_save(_sb_url2, _sb_key2, st.session_state.get("cloud_token"),
-                                                 _b64a.b64encode(_mydata_dl_bytes()).decode("ascii"))
+                    _ok2, _err2, _nts2, _cf2 = cloud_save_checked(_sb_url2, _sb_key2, st.session_state.get("cloud_token"),
+                                                 _b64a.b64encode(_mydata_dl_bytes()).decode("ascii"), (st.session_state.get("cloud_row") or {}).get("updated_at"))
+                    if _cf2: st.session_state["cloud_conflict"] = True
                     st.session_state["mydata_audit"] = audit_add(st.session_state.get("mydata_audit"), "حفظ سحابي" if _ok2 else "حفظ اتمنع", "ناجح" if _ok2 else str(_err2)[:100])
                     if _ok2:
                         st.session_state["cloud_last_save"] = _tm.time()
                         import datetime as _dtt
-                        st.session_state["cloud_row"] = {"updated_at": _dtt.datetime.now(_dtt.timezone.utc).isoformat()}
+                        st.session_state["cloud_row"] = {"updated_at": _nts2}
                         st.caption("☁️ اتحفظت نسخة تلقائية في حسابك " + _cairo_hm())
                     else:
                         st.caption("☁️ الحفظ التلقائي ما ظبطش دلوقتي: " + (_err2 or ""))
@@ -931,6 +932,12 @@ _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 _CHANGELOG = [
     ("90", "استوديو تحركات الأسعار", [
         "📈 في «استوديو التقارير»: مسودة «تحركات الأسعار» (الأعلى ارتفاعًا والأعلى انخفاضًا) من سجل عروضك إنت — بتتجهز بس لو الصنف له عرضين بسعرين مختلفين، ومفيش أسماء موردين. تراجعها وتنشرها بنفسك.",
+    ]),
+    ("133", "حماية من الكتابة فوق نسخة أحدث + استلام بباتش + سعر الفاتورة", [
+        "الحفظ السحابي بيتأكد الأول إن النسخة المحفوظة هي نفسها اللي انت حمّلتها أو حفظتها. لو فتحت التطبيق في تابين أو جهازين وحفظت من واحد، التاني مش هيكتب فوقه من غير ما تأكد بنفسك.",
+        "ملخص الإدارة بقى فيه عمود «من إجمالي»: كل رقم معاه المقام والتغطية (مثلا ٣ تشغيلة بتاريخ معروف من ٤)، وبيانات الناقصة بتتعدّ لوحدها.",
+        "في «سلسلة الطلب» تقدر تسجل سعر الوحدة والمورد. لو سعر الفاتورة مختلف عن سعر الطلب (نص في المية أو أكتر) الحالة بتقولك الفرق بالنسبة.",
+        "زر جديد بيضيف الاستلامات اللي فيها باتش وصلاحية لشيت التشغيلات عشان الصرف بالأقدم والسحب يشوفوها. اللي موجود أصلا في الشيت بيتخطّى ومبيتعدّش مرتين.",
     ]),
     ("132", "رفض الملف التالف قبل الاستبدال", [
         "الرفع والاسترجاع بيفحصوا الملف بالكامل قبل تبديل بيانات الشاشة. الملف التالف أو اللي مفيهوش ورقة معروفة بيتمنع من غير مسح بيانات الجلسة.",
@@ -1208,7 +1215,7 @@ def _go(p):
     st.session_state["_page"] = p
 
 if _page == "home":
-    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 132 - رفض الملف التالف قبل الاستبدال</span>
+    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 133 - حماية من الكتابة فوق نسخة أحدث + استلام بباتش + سعر الفاتورة</span>
 <h1>مساعد الصيدلي</h1>
 <p>مشتريات صيدليتك في مكان واحد: المخزون، العروض، المقارنة، والأسعار - من ملفك على جهازك.</p>
 </div>""", unsafe_allow_html=True)
@@ -1431,14 +1438,19 @@ if _page == "data":
                         st.error("الشاشة فاضية وفيه نسخة محفوظة في حسابك — دوس «استرجع آخر نسخة» الأول، عشان منكتبش فوقها بنسخة فاضية.")
                         st.stop()
                     st.session_state["mydata_audit"] = audit_add(st.session_state.get("mydata_audit"), "محاولة حفظ سحابي", "بدأ الإرسال، النتيجة تظهر في الجلسة بعد الرد")
-                    _ok, _err = user_data_save(_sb_url, _sb_key, st.session_state.get("cloud_token"), _b64.b64encode(_mydata_dl_bytes()).decode("ascii"))
+                    _kts = (st.session_state.get("cloud_row") or {}).get("updated_at")
+                    _ok, _err, _nts, _cf = cloud_save_checked(_sb_url, _sb_key, st.session_state.get("cloud_token"), _b64.b64encode(_mydata_dl_bytes()).decode("ascii"), _kts, override=bool(st.session_state.get("cloud_override")))
+                    st.session_state["cloud_conflict"] = bool(_cf)
                     st.session_state["mydata_audit"] = audit_add(st.session_state.get("mydata_audit"), "حفظ سحابي" if _ok else "حفظ اتمنع", "ناجح" if _ok else str(_err)[:100])
                     if _ok:
-                        st.session_state["cloud_row"] = {"updated_at": _dt2.datetime.now(_dt2.timezone.utc).isoformat()}
+                        st.session_state["cloud_row"] = {"updated_at": _nts}
+                        st.session_state["cloud_override"] = False
                         st.session_state["cloud_last_save"] = __import__("time").time()
                         st.success("اتحفظت نسخة في حسابك ✅")
                     else:
                         st.error(_err)
+            if st.session_state.get("cloud_conflict"):
+                st.checkbox("فاهم إن الحفظ ده هيكتب فوق النسخة الأحدث من التاب أو الجهاز التاني (نزّلت نسخة احتياطية الأول)", key="cloud_override")
             with _c2:
                 if st.button("🗑️ امسح نسختي من السيرفر", key="cloud_del", use_container_width=True):
                     st.session_state["cloud_del_confirm"] = True
@@ -1469,6 +1481,8 @@ if _page == "data":
                         _md2 = load_my_data(_ior.BytesIO(_restore_raw))
                         _merge_md(_md2)
                         st.session_state["mydata_saved_fp"] = _mydata_fp()
+                        st.session_state["cloud_row"] = _row2
+                        st.session_state["cloud_conflict"] = False
                         def _n_(_k):
                             try: return len(st.session_state.get("mydata_" + _k))
                             except Exception: return 0
@@ -1981,6 +1995,9 @@ if _page == "stock":
             _cx = _c6.text_input("الصلاحية YYYY-MM-DD (للاستلام)", key="ch_x")
             _cpk = _c7.text_input("العبوة (مثال: علبة 20)", key="ch_pk")
             _cd = st.text_input("التاريخ YYYY-MM-DD (لو سبته فاضي هيتسجل تاريخ النهاردة)", key="ch_d")
+            _c8, _c9 = st.columns(2)
+            _cpr = _c8.number_input("سعر الوحدة (اختياري: للطلب والفاتورة عشان يتقارنوا)", min_value=0.0, step=0.01, key="ch_pr")
+            _csup = _c9.text_input("المورد (اختياري)", key="ch_sup")
             _go = st.form_submit_button("💾 سجّل (مرة واحدة)")
         if _go:
             if not _cp.strip() or not _ci.strip() or _cq <= 0:
@@ -1988,7 +2005,8 @@ if _page == "stock":
             else:
                 import datetime as _dtc
                 _row = {"نوع": _ck, "رقم الطلب": _cp, "الصنف": _ci, "الكمية": _cq, "العبوة": _cpk, "الباتش": _cb,
-                        "الصلاحية": _cx, "التاريخ": _cd.strip() or _dtc.date.today().isoformat()}
+                        "الصلاحية": _cx, "التاريخ": _cd.strip() or _dtc.date.today().isoformat(),
+                        "سعر الوحدة": (_cpr if _cpr > 0 else ""), "المورد": _csup.strip()}
                 _new, _ad, _sk = chain_add(st.session_state.get("mydata_chain"), [_row])
                 if _ad:
                     st.session_state["mydata_chain"] = _new
@@ -1996,6 +2014,14 @@ if _page == "stock":
                     st.rerun()
                 else:
                     st.info("الصف ده متسجل قبل كده بالظبط، ما اتكررش.")
+        if st.button("📦 ضيف الاستلامات اللي فيها باتش وصلاحية لشيت التشغيلات", key="lots_from_rcv"):
+            _nb, _na, _nn = lots_from_receipts(st.session_state.get("mydata_chain"), st.session_state.get("mydata_batches"))
+            if _na:
+                st.session_state["mydata_batches"] = _nb
+                st.session_state["md_salt"] = st.session_state.get("md_salt", 0) + 1
+                st.success(f"اتضافت {_na} تشغيلة. " + " · ".join(_nn))
+            else:
+                st.info("مفيش تشغيلة جديدة تتضاف. " + " · ".join(_nn))
         _cm = chain_match(st.session_state.get("mydata_chain"))
         if _cm.empty:
             st.info("لسه ما سجلتش حاجة. سجّل الطلب الأول وبعدين الاستلام والفاتورة بنفس رقم الطلب.")
@@ -3522,4 +3548,4 @@ if _page == "download":
     _url = "[InternetShortcut]\nURL=https://settings-ah7vk2ocovismrnuswjnbp.streamlit.app/\n"
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
-st.caption(f"نسخة 132 · Streamlit {st.__version__}")
+st.caption(f"نسخة 133 · Streamlit {st.__version__}")

@@ -3925,7 +3925,7 @@ def user_data_load(url, key, token):
         return None, e
     return r, None
 
-BUILD_ID = "132"
+BUILD_ID = "133"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
@@ -3966,6 +3966,24 @@ def user_data_save(url, key, token, data_b64, op_id=None, prev_rows=None):
     if r and op_id:
         _SEEN_OPS.append(op_id); del _SEEN_OPS[:-50]
     return (True, None) if r else (False, e or "الحفظ ماتمش.")
+
+def cloud_save_checked(url, key, token, data_b64, known_ts, override=False, op_id=None, prev_rows=None):
+    """Save with a two-tab/two-device conflict check. Reads the cloud copy first: if its server timestamp is
+    not the one this session last loaded or saved, nothing is written unless override=True.
+    Returns (ok, error_text, new_server_ts, conflict). Fail-closed: an unreadable cloud copy blocks the write."""
+    remote, e = user_data_load(url, key, token)
+    if e:
+        return False, "مقدرناش نتأكد من النسخة المحفوظة قبل الكتابة: " + str(e), known_ts, False
+    rts = str((remote or {}).get("updated_at") or "")
+    if remote and rts and rts != str(known_ts or "") and not override:
+        return False, ("فيه نسخة أحدث في حسابك اتحفظت من تاب أو جهاز تاني. ما كتبناش فوقها. "
+                       "دوس «استرجع آخر نسخة» أو نزّل نسخة احتياطية، وبعدين احفظ."), known_ts, True
+    ok, err = user_data_save(url, key, token, data_b64, op_id=op_id, prev_rows=prev_rows)
+    if not ok:
+        return False, err, known_ts, False
+    after, e2 = user_data_load(url, key, token)
+    nts = str((after or {}).get("updated_at") or "") if not e2 else ""
+    return True, None, nts or known_ts, False
 
 def user_data_delete(url, key, token):
     r, e = _rpc(url, key, "wipe", {"p_tok": token or ""})
@@ -4701,6 +4719,35 @@ def chain_add(df, rows):
     out = pd.concat([base, pd.DataFrame(keep)], ignore_index=True) if keep else base
     return out, added, len(new) - added
 
+def lots_from_receipts(chain, batches):
+    """Receipts with a batch and a valid expiry become rows in the batch sheet so FEFO and recall see them.
+    Fail-closed: a (item, batch) that already exists in the sheet is skipped (never double-counted),
+    conflicting expiries for one lot are skipped, receipts without batch/expiry/qty are skipped.
+    Returns (new_batches, added, notes)."""
+    ch = fix_chain(chain); base = fix_batch_sheet(batches)
+    notes = []
+    r = ch[ch["نوع"] == "استلام"]
+    if r.empty: return base, 0, ["مفيش استلام مسجل"]
+    have = {(_exact_key(a), _exact_key(b)) for a, b in zip(base["الصنف"], base["الباتش"])}
+    rows = []; skipped_exist = skipped_bad = skipped_conf = 0
+    for (it, bt), g in r.groupby(["الصنف", "الباتش"], sort=False):
+        bt = str(bt).strip()
+        ex = pd.to_datetime(g["الصلاحية"], errors="coerce")
+        q = float(pd.to_numeric(g["الكمية"], errors="coerce").fillna(0).sum())
+        if not bt or ex.isna().all() or q <= 0:
+            skipped_bad += 1; continue
+        exs = sorted({e.strftime("%Y-%m-%d") for e in ex.dropna()})
+        if len(exs) > 1:
+            skipped_conf += 1; continue
+        if (_exact_key(it), _exact_key(bt)) in have:
+            skipped_exist += 1; continue
+        rows.append({"الصنف": it, "الباتش": bt, "تاريخ انتهاء الصلاحية": exs[0], "الكمية": q})
+    if skipped_exist: notes.append(f"{skipped_exist} تشغيلة موجودة في الشيت أصلا: ما اتعدلتش")
+    if skipped_bad: notes.append(f"{skipped_bad} استلام من غير باتش أو صلاحية أو كمية: ما اتضافش")
+    if skipped_conf: notes.append(f"{skipped_conf} تشغيلة بصلاحيتين مختلفتين: ما اتضافتش")
+    if not rows: return base, 0, notes
+    return fix_batch_sheet(pd.concat([base, pd.DataFrame(rows)], ignore_index=True)), len(rows), notes
+
 def chain_match(df, today=None, expected_days=7, min_shelf_days=90):
     """Three-way match per (PO, item): ordered vs received vs invoiced. Counts only, no guesses.
     Statuses (all that apply, joined): تمام / استلام جزئي (ناقص N) / متأخر / استلام زيادة /
@@ -4731,6 +4778,12 @@ def chain_match(df, today=None, expected_days=7, min_shelf_days=90):
                 fl.append(f"متأخر {(t - od.date()).days - expected_days} يوم")
         if len(v) and qv > qr:
             fl.append("فاتورة بدون استلام" if not len(r) else f"فاتورة أكبر من المستلم ({qv - qr:g})")
+        _po = pd.to_numeric(o["سعر الوحدة"], errors="coerce"); _po = _po[_po > 0]
+        _pv = pd.to_numeric(v["سعر الوحدة"], errors="coerce"); _pv = _pv[_pv > 0]
+        if len(_po) and len(_pv):
+            _a, _b = float(_po.iloc[-1]), float(_pv.iloc[-1])
+            if abs(_b - _a) / _a * 100 >= 0.5:
+                fl.append("سعر الفاتورة %s من الطلب (%+.1f%%)" % ("أعلى" if _b > _a else "أقل", (_b - _a) / _a * 100))
         packs = {p for p in list(o["العبوة"]) + list(r["العبوة"]) + list(v["العبوة"]) if str(p).strip()}
         if len(packs) > 1: fl.append("عبوة مختلفة: " + " / ".join(sorted(packs)))
         if len(r) and ((r["الباتش"] == "") | (r["الصلاحية"] == "")).any():
@@ -5431,17 +5484,18 @@ def mgmt_brief(stock=None, batches=None, chain=None, holds=None, audit=None, sal
     مفيش استثناء = سطر «سليم». مفيش تخمين: مصدر ناقص = «بيانات ناقصة» بدل ما يتحسب سليم. بيرجّع (جدول, عدد الاستثناءات)."""
     import datetime as _dt
     t = today or _dt.date.today()
-    cols = ["المجال", "الحالة", "العدد", "الإجراء المقترح"]
+    cols = ["المجال", "الحالة", "العدد", "من إجمالي", "الإجراء المقترح"]
     rows = []
-    def add(area, state, n, act): rows.append({"المجال": area, "الحالة": state, "العدد": n, "الإجراء المقترح": act})
+    def add(area, state, n, act, den=""): rows.append({"المجال": area, "الحالة": state, "العدد": n, "من إجمالي": den, "الإجراء المقترح": act})
     # نواقص
     try:
         rp, nd = reorder_point_plan(stock, chain, lead_days, safety_days)
         if stock is None or len(stock) == 0 or (rp.empty and nd >= len(fix_stock_sheet(stock))):
             add("نواقص", "بيانات ناقصة", "-", "أضف مبيعات الشهر للمخزون")
         else:
-            if len(rp): add("نواقص", "استثناء", int(len(rp)), "افتح «الطلب المقترح» (تحت نقطة الطلب)")
-            if nd: add("مبيعات ناقصة", "بيانات ناقصة", nd, "أصناف بدون مبيعات صالحة: مش متقيّمة.")
+            _ns = len(fix_stock_sheet(stock))
+            if len(rp): add("نواقص", "استثناء", int(len(rp)), "افتح «الطلب المقترح» (تحت نقطة الطلب)", "%d صنف متقيّم من %d في المخزون" % (_ns - nd, _ns))
+            if nd: add("مبيعات ناقصة", "بيانات ناقصة", nd, "أصناف بدون مبيعات صالحة: مش متقيّمة.", "%d صنف" % _ns)
     except Exception:
         add("نواقص", "بيانات ناقصة", "-", "راجع ورقة المخزون")
     # صلاحيات
@@ -5456,15 +5510,15 @@ def mgmt_brief(stock=None, batches=None, chain=None, holds=None, audit=None, sal
             n_exp = int(((days < 0) & (q > 0)).sum())
             n = int(((days >= 0) & (days <= expiry_days) & (q > 0)).sum())
             n_missing = int(dd.isna().sum())
-            if n_exp: add("منتهي الصلاحية", "استثناء", n_exp, "اعزل التشغيلات المنتهية: ممنوع صرفها. راجع مسار المرتجع.")
-            if n: add("صلاحيات", "استثناء", n, "تشغيلات هتنتهي خلال %d يوم: راجع الصلاحية والحجز قبل أي صرف." % expiry_days)
-            if n_missing: add("صلاحيات غير معروفة", "بيانات ناقصة", n_missing, "أكمل تاريخ الصلاحية، التشغيلات دي مش داخلة التقييم.")
+            if n_exp: add("منتهي الصلاحية", "استثناء", n_exp, "اعزل التشغيلات المنتهية: ممنوع صرفها. راجع مسار المرتجع.", "%d تشغيلة (%d بتاريخ معروف)" % (len(b), int(dd.notna().sum())))
+            if n: add("صلاحيات", "استثناء", n, "تشغيلات هتنتهي خلال %d يوم: راجع الصلاحية والحجز قبل أي صرف." % expiry_days, "%d تشغيلة (%d بتاريخ معروف)" % (len(b), int(dd.notna().sum())))
+            if n_missing: add("صلاحيات غير معروفة", "بيانات ناقصة", n_missing, "أكمل تاريخ الصلاحية، التشغيلات دي مش داخلة التقييم.", "%d تشغيلة" % len(b))
     except Exception:
         add("صلاحيات", "بيانات ناقصة", "-", "راجع ورقة التشغيلات")
     # حجز وسحب
     try:
         h = fix_holds(holds)
-        if len(h): add("حجز وسحب", "استثناء", int(len(h)), "راجع جدول الحجز: افك الحجز أو سلّم المسحوب")
+        if len(h): add("حجز وسحب", "استثناء", int(len(h)), "راجع جدول الحجز: افك الحجز أو سلّم المسحوب", "%d تشغيلة في الشيت" % len(fix_batch_sheet(batches)))
     except Exception:
         pass
     # موردين
@@ -5474,7 +5528,7 @@ def mgmt_brief(stock=None, batches=None, chain=None, holds=None, audit=None, sal
             add("موردين", "بيانات ناقصة", "-", "سجّل طلبات باستلامها في سلسلة الطلب")
         else:
             bad = so[(pd.to_numeric(so["نسبة التوريد %"], errors="coerce") < 80) | (pd.to_numeric(so["OTIF %"], errors="coerce") < 60)]
-            if len(bad): add("موردين", "استثناء", int(len(bad)), "مورد توريده أقل من 80% أو OTIF أقل من 60%: " + "، ".join(bad["المورد"].astype(str).head(3)))
+            if len(bad): add("موردين", "استثناء", int(len(bad)), "مورد توريده أقل من 80% أو OTIF أقل من 60%: " + "، ".join(bad["المورد"].astype(str).head(3)), "%d مورد" % len(so))
     except Exception:
         pass
     # تدقيق
@@ -5488,14 +5542,14 @@ def mgmt_brief(stock=None, batches=None, chain=None, holds=None, audit=None, sal
         fc, _s = reorder_forecast(salesh, stock)
         if len(fc):
             low = fc[fc["الثقة"] == "ضعيفة"]
-            if len(low): add("توقع", "استثناء", int(len(low)), "توقع بثقة ضعيفة: متتخدش بيه قرار طلب من غير مراجعة")
+            if len(low): add("توقع", "استثناء", int(len(low)), "توقع بثقة ضعيفة: متتخدش بيه قرار طلب من غير مراجعة", "%d صنف متوقع، و%d صنف بيانات ناقصة" % (len(fc), _s))
     except Exception:
         pass
     exc = [r for r in rows if r["الحالة"] == "استثناء"]
     miss = [r for r in rows if r["الحالة"] == "بيانات ناقصة"]
     out = exc + miss
     if not out:
-        out = [{"المجال": "الكل", "الحالة": "سليم", "العدد": 0, "الإجراء المقترح": "مفيش استثناء من المقاس"}]
+        out = [{"المجال": "الكل", "الحالة": "سليم", "العدد": 0, "من إجمالي": "", "الإجراء المقترح": "مفيش استثناء من المقاس"}]
     return pd.DataFrame(out, columns=cols), len(exc)
 
 
