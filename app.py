@@ -45,7 +45,7 @@ st.markdown("""<style>
 body,.stApp{direction:rtl;text-align:right;font-family:'Cairo',system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif}
 #MainMenu,footer,[data-testid="stToolbar"],[data-testid="stDecoration"],[data-testid="stStatusWidget"],.stDeployButton,[data-testid="stHeader"]{display:none!important}
 .brand{background:linear-gradient(135deg,#0d7377,#14919b);-webkit-background-clip:text;background-clip:text;color:transparent;font-size:2.1rem;font-weight:800;margin:0}
-.brand-sub{color:#5a6b6b;margin-top:-4px;font-weight:600}
+.brand-sub{color:#46585a;margin-top:-4px;font-weight:600}
 .block-container{padding-bottom:7rem;max-width:1100px}
 h1,h2,h3{font-family:inherit!important;font-weight:800!important}
 .stButton>button,.stDownloadButton>button,.stLinkButton>a{border-radius:12px!important;min-height:46px;font-weight:700!important;font-family:inherit!important;border:1.5px solid rgba(13,115,119,.35)!important;transition:all .15s ease}
@@ -82,6 +82,8 @@ div[role="radiogroup"] button,[data-testid="stPills"] button{min-height:42px!imp
   [data-testid="stHorizontalBlock"]:has(> div:nth-child(3):last-child) > div{min-width:calc(33% - .5rem)!important;flex:1 1 calc(33% - .5rem)!important}
 }
 /* ---------- v138: صقل بصري عالمي ---------- */
+[data-testid="stCaptionContainer"],.stCaption{color:#46585a!important;opacity:1!important}
+.tok{direction:ltr;unicode-bidi:isolate;display:inline-block}
 :root{--pa-ink:#0f2b2c;--pa-mute:#5a6b6b;--pa-line:rgba(13,115,119,.16);--pa-bg:#f5fafa;--pa-card:#ffffff;--pa-r:16px;--pa-sh:0 1px 2px rgba(15,40,40,.05),0 8px 24px rgba(15,40,40,.07)}
 html{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;scroll-behavior:smooth}
 .stApp{background:radial-gradient(1200px 500px at 85% -10%,rgba(20,145,155,.10),transparent 60%),linear-gradient(180deg,var(--pa-bg),#fff 420px)}
@@ -115,6 +117,10 @@ div[data-baseweb="tab-highlight"]{background:linear-gradient(90deg,#0d7377,#1491
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="مساعد الصيدلي">
 """, unsafe_allow_html=True)
+import streamlit.components.v1 as _cmp
+try:
+    _cmp.html("<script>try{var d=window.parent.document.documentElement;d.setAttribute('lang','ar');d.setAttribute('dir','rtl');}catch(e){}</script>", height=0)
+except Exception: pass
 _bc1,_bc2 = st.columns([1,11])
 with _bc1:
     try:
@@ -122,7 +128,7 @@ with _bc1:
         st.image(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "icon_180.png"), width=72)
     except Exception: pass
 with _bc2:
-    st.markdown('<p class="brand">مساعد الصيدلي</p><p class="brand-sub">أداة المشتريات والأسعار لصيدليتك - بياناتك على جهازك</p>', unsafe_allow_html=True)
+    st.markdown('<p class="brand">مساعد الصيدلي</p><p class="brand-sub">أداة المشتريات والأسعار لصيدليتك - بياناتك ليك، والحفظ السحابي اختياري</p>', unsafe_allow_html=True)
 try:
     _app_pw = str(st.secrets.get("app_password", "") or "")
 except Exception:
@@ -199,12 +205,16 @@ def _open_reset_requests():
     except Exception:
         return []
 
+_VB_TXT = "✨ نسخة 139 - أمان الدور وصدق النصوص وإتاحة العربي"
+def _vb():
+    return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
+
 def _entrance_screen():
     """بوابة التطبيق: دخول بحساب / إنشاء حساب / استرجاع بيانات / دخول أدمن. كلمة سر واحدة للكل خلاص مفيش."""
-    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 138 - صقل بصري وتحميل أسرع</span>
+    st.markdown("""<div class='hero'>@@VB@@
 <h1>مساعد الصيدلي</h1>
-<p>مشتريات صيدليتك في مكان واحد: المخزون، العروض، المقارنة، والأسعار. بياناتك محلية افتراضيًا: الملف على جهازك، والحفظ السحابي اختياري وبتفتحه إنت.</p>
-</div>""", unsafe_allow_html=True)
+<p>مشتريات صيدليتك في مكان واحد: المخزون، العروض، المقارنة، والأسعار. الملف بتشيله إنت من جهازك وبيتعالج في ذاكرة جلستك على سيرفر التطبيق، ومبيتخزنش هناك. التخزين السحابي اختياري وبتفتحه إنت.</p>
+</div>""".replace("@@VB@@", _vb()), unsafe_allow_html=True)
     _sb_url, _sb_key = sb_config(st.secrets.get)
     if st.session_state.pop("acc_deleted_msg", False):
         st.success("اتمسح حسابك ونسختك من السيرفر نهائيًا ✅")
@@ -214,7 +224,7 @@ def _entrance_screen():
             _lu = st.text_input("اسم المستخدم", key="login_u")
             _lp = st.text_input("كلمة السر", type="password", key="login_p")
             _go = st.form_submit_button("دخول", use_container_width=True, type="primary")
-        st.caption("الحساب بيحفظ اسمك وكلمة السر بس. بيانات صيدليتك (بياناتي.xlsx) بتفضل على جهازك، ومش بتتحفظ على السيرفر إلا لو فتحت الحفظ السحابي بنفسك من صفحة «بياناتي».")
+        st.caption("الحساب بيحفظ اسمك وكلمة السر بس. بيانات صيدليتك (بياناتي.xlsx) بتفضل عندك، ومش بتتخزن على السيرفر إلا لو فتحت الحفظ السحابي بنفسك من صفحة «بياناتي».")
         if _go:
             if not _sb_url:
                 st.error("خدمة الحسابات مش متاحة دلوقتي — جرّب بعد شوية.")
@@ -252,7 +262,7 @@ def _entrance_screen():
                     st.success(_msg + " دلوقتي سجّل دخول من تبويب «تسجيل الدخول».")
                 else:
                     st.error(_msg)
-        st.caption("بياناتك بتفضل على جهازك — الحساب بيفتح ليك التطبيق وبيشغّل ☁️ الحفظ السحابي الاختياري بتاعك.")
+        st.caption("ملفك بيفضل عندك — الحساب بيفتح ليك التطبيق وبيشغّل ☁️ الحفظ السحابي الاختياري بتاعك.")
     with _t3:
         st.caption("اختار اللي نسيته بالظبط:")
         _mode = st.radio("اللي نسيته", ["نسيت كلمة السر", "نسيت اسم المستخدم"], key="fp_mode", horizontal=True, label_visibility="collapsed")
@@ -290,8 +300,8 @@ def _entrance_screen():
                     else:
                         if _ok:
                             st.success("لو الحساب ده موجود، الطلب اتسجّل ✅ وبيظهر للأدمن فورًا في صفحة «الحسابات والاشتراكات» يجهزلك كلمة سر جديدة.")
-                        st.caption("لو إنت الأدمن ونسيت كلمة سر حسابك الشخصي: ادخل من «دخول الأدمن» تحت وغيّرها بنفسك من صفحة الحسابات.")
-    if _app_pw:
+                        st.caption("لو إنت الأدمن ونسيت كلمة سر حسابك الشخصي: ادخل بمدخل الأدمن الخاص بيك وغيّرها بنفسك من صفحة الحسابات.")
+    if _app_pw and ("a" in st.query_params):
         with st.expander("🛡️ دخول الأدمن"):
             with st.form("admin_form"):
                 _ap = st.text_input("كلمة سر الأدمن", type="password", key="admin_pw_in")
@@ -311,7 +321,7 @@ def _entrance_screen():
                     st.rerun()
                 else:
                     st.error("كلمة سر الأدمن غلط.")
-    st.info("🔒 بياناتك على جهازك: الملفات بتتعالج في الذاكرة بس ومبتتبعتش لأي حد. الحساب بيفتح التطبيق وبيشغّل ☁️ الحفظ السحابي الاختياري بتاعك.")
+    st.info("🔒 الملف بيتعالج في ذاكرة جلستك على سيرفر التطبيق ومبيتخزنش هناك، ومبيتبعتش لأي طرف تاني. الحساب بيفتح التطبيق وبيشغّل ☁️ الحفظ السحابي الاختياري بتاعك.")
 
 if not st.session_state.get("gate_ok"):
     _entrance_screen()
@@ -959,6 +969,11 @@ _CHANGELOG = [
     ("90", "استوديو تحركات الأسعار", [
         "📈 في «استوديو التقارير»: مسودة «تحركات الأسعار» (الأعلى ارتفاعًا والأعلى انخفاضًا) من سجل عروضك إنت — بتتجهز بس لو الصنف له عرضين بسعرين مختلفين، ومفيش أسماء موردين. تراجعها وتنشرها بنفسك.",
     ]),
+    ("139", "أمان الدور وصدق النصوص وإتاحة العربي", [
+        "مدخل الأدمن ورقم النسخة مبقوش ظاهرين في شاشة الدخول ولا للصيدلي. الأدمن بيدخل من مدخل خاص، والتحقق بكلمة السر زي ما هو.",
+        "النصوص بقت مطابقة لمسار البيانات الفعلي: الملف بيتعالج في ذاكرة جلستك على سيرفر التطبيق ومبيتخزنش، والحفظ السحابي اختياري.",
+        "الصفحة معلّمة عربي من اليمين لليسار لقارئات الشاشة، وتباين الشروحات الصغيرة بقى أعلى (من 3.97 لأكتر من 4.5 تقريبًا).",
+    ]),
     ("138", "صقل بصري وتحميل أسرع", [
         "شكل أنضف: نظام ألوان وظلال موحّد، بطاقات وجداول بحدود ناعمة، أرقام بعرض ثابت، تبويبات بخط تحديد واضح، وتركيز لوحة المفاتيح أوضح.",
         "تحميل أسرع: الخط بقى يتحمّل بدون ما يوقف رسم الصفحة. الحركة هادية وبتتوقف لو جهازك مضبوط على تقليل الحركة.",
@@ -1269,10 +1284,10 @@ def _go(p):
     st.session_state["_page"] = p
 
 if _page == "home":
-    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 138 - صقل بصري وتحميل أسرع</span>
+    st.markdown("""<div class='hero'>@@VB@@
 <h1>مساعد الصيدلي</h1>
-<p>مشتريات صيدليتك في مكان واحد: المخزون، العروض، المقارنة، والأسعار - من ملفك على جهازك.</p>
-</div>""", unsafe_allow_html=True)
+<p>مشتريات صيدليتك في مكان واحد: المخزون، العروض، المقارنة، والأسعار - من ملفك أنت.</p>
+</div>""".replace("@@VB@@", _vb()), unsafe_allow_html=True)
     _hh1, _hh2 = st.columns([3, 1])
     with _hh1:
         if st.session_state.get("cloud_user"):
@@ -3664,4 +3679,5 @@ if _page == "download":
     _url = "[InternetShortcut]\nURL=https://settings-ah7vk2ocovismrnuswjnbp.streamlit.app/\n"
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
-st.caption(f"نسخة 138 · Streamlit {st.__version__}")
+if st.session_state.get("admin_ok") or ("v" in st.query_params):
+    st.caption(f"نسخة 139 · Streamlit {st.__version__}")
