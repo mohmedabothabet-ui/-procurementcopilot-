@@ -2277,8 +2277,78 @@ def dict_lookup_fast(query, dict_df, cache):
         pref = [i for i, c in enumerate(cache["canons"]) if c.startswith(qc)]
         if pref: return pick(pref, qs)
         cont = [i for i, c in enumerate(cache["canons"]) if qc in c]
-        return pick(cont, qs)
+        if cont: return pick(cont, qs)
+        # v142: owner-named brand aliases, then transliteration variants, then close Latin match
+        for _v in [BRAND_ALIASES.get(qc)] + sorted(_latin_variants(qc)):
+            if not _v: continue
+            _vp = [i for i, c in enumerate(cache["canons"]) if c.startswith(_v)]
+            if _vp: return pick(_vp, qs)
+        import difflib as _dl
+        _close = _dl.get_close_matches(qc, [c for c in cache["canons"] if c], n=4, cutoff=0.82)
+        if _close:
+            _cc = [i for i, c in enumerate(cache["canons"]) if c in _close]
+            if _cc: return pick(_cc, qs)
     return None
+
+
+# v142: brand spellings the owner searched by name (verified against dictionary rows:
+# xithrone/Amoun, zithrokan/hikma, tusskan/hikma, aironyl/sedico - same active, barcode present).
+BRAND_ALIASES = {
+    "zithron": "xithrone",
+    "zithrocan": "zithrokan",
+    "toscan": "tusskan",
+    "eironel": "aironyl",
+}
+
+def _latin_variants(qc):
+    """Common Egyptian-brand transliteration variants of a canon Latin query."""
+    vs = set()
+    if not qc:
+        return vs
+    if qc.endswith("e") and len(qc) > 3:
+        vs.add(qc[:-1])
+    else:
+        vs.add(qc + "e")
+    if qc.startswith("x"):
+        vs.add("z" + qc[1:])
+    if qc.startswith("z"):
+        vs.add("x" + qc[1:])
+    vs.add(qc.replace("ck", "k"))
+    vs.add(re.sub(r"c(?=[aou])", "k", qc))
+    vs.add(qc.replace("ph", "f"))
+    vs.add(qc.replace("oo", "u"))
+    vs.discard(qc)
+    return vs
+
+def dict_suggest(query, dict_df, cache, limit=8):
+    """Tap-to-load candidates for a short or unmatched query: barcode prefix, Arabic
+    contains, canon prefix, alias/variant prefix, then canon contains. Deduped,
+    capped at limit. Never auto-picks; the user taps the row they mean."""
+    if dict_df is None or dict_df.empty or not cache:
+        return []
+    q = str(query or "").strip()
+    if len(q) < 2:
+        return []
+    out, seen = [], set()
+    def add(idxs):
+        for i in idxs:
+            if i not in seen:
+                seen.add(i)
+                out.append(i)
+    qc = _canon_fast(q)
+    if q.isdigit() and len(q) >= 4:
+        add([i for i, b in enumerate(cache["barcs"]) if b.startswith(q)])
+    fq = " ".join(_fold(q).split())
+    if fq and any("\u0600" <= ch <= "\u06ff" for ch in fq):
+        add([i for i, f in enumerate(cache["far"]) if fq in f])
+    if qc:
+        add([i for i, c in enumerate(cache["canons"]) if c.startswith(qc)])
+        for _v in [BRAND_ALIASES.get(qc)] + sorted(_latin_variants(qc)):
+            if _v:
+                add([i for i, c in enumerate(cache["canons"]) if c.startswith(_v)])
+        if len(out) < limit:
+            add([i for i, c in enumerate(cache["canons"]) if qc in c])
+    return out[:limit]
 
 
 OPP_COLS = ["الصنف", "المورد", "الصافي", "أساسيك المسجل %", "أساسي العرض %", "الفرق %"]
@@ -3925,7 +3995,7 @@ def user_data_load(url, key, token):
         return None, e
     return r, None
 
-BUILD_ID = "141"
+BUILD_ID = "142"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
