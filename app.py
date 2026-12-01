@@ -81,6 +81,13 @@ div[role="radiogroup"] button,[data-testid="stPills"] button{min-height:42px!imp
   [data-testid="stHorizontalBlock"]:has(> div:nth-child(4)) > div{min-width:calc(50% - .5rem)!important;flex:1 1 calc(50% - .5rem)!important}
   [data-testid="stHorizontalBlock"]:has(> div:nth-child(3):last-child) > div{min-width:calc(33% - .5rem)!important;flex:1 1 calc(33% - .5rem)!important}
 }
+.st-key-topnav [data-testid="stHorizontalBlock"],.st-key-subnav [data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important;gap:.35rem!important;overflow-x:auto;scrollbar-width:none}
+.st-key-topnav [data-testid="stColumn"],.st-key-subnav [data-testid="stColumn"]{min-width:0!important;flex:1 1 0!important}
+.st-key-topnav button{min-height:50px!important;padding:.25rem .3rem!important;font-size:.9rem!important;white-space:normal;line-height:1.25}
+.st-key-subnav button{min-height:40px!important;padding:.15rem .4rem!important;font-size:.82rem!important;font-weight:600!important;border-radius:999px!important}
+.st-key-topnav{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);padding:.4rem 0;margin-bottom:.3rem;border-bottom:1px solid var(--pa-line)}
+.crumb{color:#46585a;font-weight:700;font-size:.9rem;padding:.4rem .2rem}
+@media (max-width:640px){.st-key-topnav button{font-size:.72rem!important;min-height:56px!important}.st-key-subnav button{font-size:.74rem!important}}
 /* ---------- v138: صقل بصري عالمي ---------- */
 [data-testid="stCaptionContainer"],.stCaption{color:#46585a!important;opacity:1!important}
 .tok{direction:ltr;unicode-bidi:isolate;display:inline-block}
@@ -205,7 +212,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 139 - أمان الدور وصدق النصوص وإتاحة العربي"
+_VB_TXT = "✨ نسخة 140 - تنقل ثابت بخمس أقسام"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -969,6 +976,11 @@ _CHANGELOG = [
     ("90", "استوديو تحركات الأسعار", [
         "📈 في «استوديو التقارير»: مسودة «تحركات الأسعار» (الأعلى ارتفاعًا والأعلى انخفاضًا) من سجل عروضك إنت — بتتجهز بس لو الصنف له عرضين بسعرين مختلفين، ومفيش أسماء موردين. تراجعها وتنشرها بنفسك.",
     ]),
+    ("140", "تنقل ثابت بخمس أقسام", [
+        "شريط فوق كل صفحة بخمس أقسام: اليوم، المشتريات، المخزون والجودة، الموردون والأسعار، بياناتي والإعدادات. القسم اللي إنت فيه متلون، وتحته صفحاته.",
+        "سطر «إنت هنا» بيقولك القسم والصفحة، وزر بحث ثابت. لوحة الأزرار الـ11 في الرئيسية اتشالت.",
+        "مفيش تغيير في المنطق ولا البيانات. الأدمن لسه منفصل ومجمّع.",
+    ]),
     ("139", "أمان الدور وصدق النصوص وإتاحة العربي", [
         "مدخل الأدمن ورقم النسخة مبقوش ظاهرين في شاشة الدخول ولا للصيدلي. الأدمن بيدخل من مدخل خاص، والتحقق بكلمة السر زي ما هو.",
         "النصوص بقت مطابقة لمسار البيانات الفعلي: الملف بيتعالج في ذاكرة جلستك على سيرفر التطبيق ومبيتخزنش، والحفظ السحابي اختياري.",
@@ -1283,6 +1295,46 @@ _CHANGELOG = [
 def _go(p):
     st.session_state["_page"] = p
 
+# ---------- v140: شريط التنقل الثابت (5 أقسام) ----------
+_SECTIONS = [
+    ("today", "🏠", "اليوم", ["home", "ask"]),
+    ("buy", "🛒", "المشتريات", ["offers", "invoice", "receive"]),
+    ("inv", "📦", "المخزون والجودة", ["stock"]),
+    ("sup", "🤝", "الموردون والأسعار", ["tools", "search"]),
+    ("mine", "⚙️", "بياناتي والإعدادات", ["data", "download", "whatsnew", "accounts"]),
+]
+_SUB_NAMES = {"home": "الصفحة الرئيسية", "ask": "اسأل التطبيق", "offers": "العروض والمقارنة", "invoice": "مطابقة الفاتورة",
+              "receive": "استلام سريع", "stock": "المخزون والطلبات", "tools": "سجل الأسعار وذاكرة المورد والتفاوض",
+              "search": "البحث الموحد", "data": "بياناتي", "download": "تحميل بياناتك", "whatsnew": "ما الجديد",
+              "accounts": "الحسابات والاشتراكات"}
+def _section_of(p):
+    for _k, _i, _n, _ps in _SECTIONS:
+        if p in _ps: return (_k, _i, _n, _ps)
+    return _SECTIONS[0]
+def _render_shell(p):
+    _sk, _si, _sn, _sps = _section_of(p)
+    with st.container(key="topnav"):
+        _cols = st.columns(len(_SECTIONS))
+        for _c, (_k, _i, _n, _ps) in zip(_cols, _SECTIONS):
+            with _c:
+                st.button(f"{_i} {_n}", key=f"sec_{_k}", use_container_width=True,
+                          type="primary" if _k == _sk else "secondary", on_click=_go, args=(_ps[0],))
+    _vis = [x for x in _sps if x != "accounts" or st.session_state.get("admin_ok")]
+    if len(_vis) > 1:
+        with st.container(key="subnav"):
+            _cs = st.columns(len(_vis))
+            for _c, _x in zip(_cs, _vis):
+                with _c:
+                    st.button(_SUB_NAMES.get(_x, _x), key=f"sub_{_x}", use_container_width=True,
+                              type="primary" if _x == p else "secondary", on_click=_go, args=(_x,))
+    _bc = f"إنت هنا: {_si} {_sn} › {_SUB_NAMES.get(p, '')}"
+    _b1, _b2 = st.columns([5, 1])
+    with _b1:
+        st.markdown(f"<div class='crumb'>{_bc}</div>", unsafe_allow_html=True)
+    with _b2:
+        st.button("🔎 بحث", key="nav_search_top", use_container_width=True, on_click=_go, args=("search",))
+_render_shell(_page)
+
 if _page == "home":
     st.markdown("""<div class='hero'>@@VB@@
 <h1>مساعد الصيدلي</h1>
@@ -1317,7 +1369,7 @@ if _page == "home":
     _c1.button("📁 افتح بياناتي", key="kpi_data", use_container_width=True, on_click=_go, args=("data",))
     _c2.button("📦 افتح المخزون", key="kpi_stock", use_container_width=True, on_click=_go, args=("stock",))
     _c3.button("📜 افتح سجل الأسعار", key="kpi_hist", use_container_width=True, on_click=_go, args=("tools",))
-    st.caption("اختار الأداة اللي عايزها — كل حاجة مربوطة ببعضها من ملف بياناتي.")
+    st.caption("استخدم الأقسام الخمسة فوق للتنقل — كل حاجة مربوطة بملف بياناتي.")
     if not st.session_state.get("mydata_loaded"):
         st.button("🧪 جرّب الأداة دلوقتي ببيانات تجريبية (أسماء وهمية — مش بياناتك)", key="demo_load_home", use_container_width=True, type="primary", on_click=_load_demo)
         st.caption("بيملا الشاشات كلها ببيانات معلَّمة إنها تجريبية عشان تشوف الأداة شغالة — وتمسحها بزرار واحد من صفحة بياناتي.")
@@ -1341,18 +1393,9 @@ if _page == "home":
                 st.warning("مقدرناش نجهز الملخص من الملف ده — راجع شيتات بياناتي.")
             st.caption("كل الأرقام من ملفك إنت: وصف للي موجود، مش توقع ولا توصية شراء. النص ليك إنت — انسخه وابعته لنفسك أو لأي حد بإيدك.")
     think_ahead(page="home")
-    for _r in range(0, len(_PAGES), 2):
-        _cols = st.columns(2)
-        for _c, (_k, _ic, _nm, _ds) in zip(_cols, _PAGES[_r:_r+2]):
-            with _c:
-                st.button(f"{_ic}  {_nm}", key=f"nav_{_k}", use_container_width=True,
-                          on_click=_go, args=(_k,))
-                st.caption(_ds)
     st.stop()
 
 _hc1, _hc2, _hc3 = st.columns([1, 3, 1])
-with _hc1:
-    st.button("🏠 الرئيسية", key="nav_home", use_container_width=True, on_click=_go, args=("home",))
 with _hc2:
     st.markdown(f"**{_PAGE_NAMES.get(_page, '')}**")
     if st.session_state.get("cloud_user"):
@@ -3305,7 +3348,7 @@ if _page == "whatsnew":
                     "تنبيه الأسعار: التطبيق مبيسحبش أسعار لوحده. السجل بتكتبه إنت أو بيتقرا من عروضك.",
                     "الحفظ التلقائي اليومي على Drive بيتعمل بره التطبيق، مش من جواه."]:
             st.markdown("- " + _t0)
-    for _v, _t, _items in sorted(_CHANGELOG, key=lambda _x: -int(_x[0])):
+    for _v, _t, _items in sorted(_CHANGELOG, key=lambda _x: -int(''.join(ch for ch in str(_x[0]).split()[0] if ch.isdigit()) or 0)):
         with st.expander(f"✨ نسخة {_v} - {_t}", expanded=(_v == "76")):
             for _it in _items:
                 st.markdown("- " + _it)
@@ -3680,4 +3723,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 139 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 140 · Streamlit {st.__version__}")
