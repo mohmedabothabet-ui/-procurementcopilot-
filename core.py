@@ -3925,7 +3925,7 @@ def user_data_load(url, key, token):
         return None, e
     return r, None
 
-BUILD_ID = "140"
+BUILD_ID = "141"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
@@ -5886,3 +5886,46 @@ def admin_export_text(store, today=None):
         L.append(f"{p['أولوية']}. {p['الإجراء']} ({p['السبب']})")
     L += ["", "شذوذ:"] + ["- " + a for a in admin_anomalies(store, today)]
     return "\n".join(L)
+
+
+# ---------- v141: نصائح عامة بمصدر (MedlinePlus، NLM) ----------
+_ML = "https://medlineplus.gov/druginfo/meds/"
+_TIPS_MISSED = "لو نسيت جرعة: خدها أول ما تفتكر، ولو قرب ميعاد الجرعة الجاية سيبها وكمّل مواعيدك، ومتضاعفش الجرعة."
+MED_TIPS = {
+    "acetaminophen": {"alias": ("paracetamol", "acetaminophen"), "src": _ML + "a681004.html",
+        "tips": ["بيستخدم لتخفيف الألم الخفيف إلى المتوسط وخفض الحرارة.", "كمّل أكلك العادي إلا لو دكتورك قال غير كده.",
+                 "الدواء ده غالبًا بيتاخد عند الحاجة. لو الدكتور كتبه بانتظام وفاتتك جرعة: خدها أول ما تفتكر، ولو قرب ميعاد الجرعة الجاية سيبها، ومتضاعفش."]},
+    "ibuprofen": {"alias": ("ibuprofen",), "src": _ML + "a682159.html",
+        "tips": ["بيخفف الألم والتورم والتيبس في التهاب المفاصل والألم الخفيف إلى المتوسط، وآلام الدورة.", "كمّل أكلك العادي إلا لو دكتورك قال غير كده.", _TIPS_MISSED]},
+    "amoxicillin": {"alias": ("amoxicillin", "amoxycillin"), "src": _ML + "a685001.html",
+        "tips": ["مضاد حيوي من عائلة البنسلين. مبيعالجش البرد ولا الإنفلونزا.", "كمّل أكلك العادي إلا لو دكتورك قال غير كده.", _TIPS_MISSED]},
+    "metformin": {"alias": ("metformin",), "src": _ML + "a696005.html",
+        "tips": ["بيستخدم لمرض السكر من النوع التاني، بيقلل السكر اللي بيتمتص من الأكل واللي بيطلعه الكبد.", "اتبع نصايح الأكل والرياضة من دكتورك وكُل أكل صحي.", _TIPS_MISSED]},
+    "omeprazole": {"alias": ("omeprazole",), "src": _ML + "a693050.html",
+        "tips": ["بيستخدم لأعراض ارتجاع المريء وحرقان المعدة.", "كمّل أكلك العادي إلا لو دكتورك قال غير كده.", _TIPS_MISSED]},
+    "atorvastatin": {"alias": ("atorvastatin",), "src": _ML + "a600045.html",
+        "tips": ["بيقلل الكوليسترول وخطر الجلطات والسكتة.", "اتبع أكل قليل الدهون والكوليسترول، وكلّم دكتورك عن الجريب فروت وعصيره.", _TIPS_MISSED]},
+    "amlodipine": {"alias": ("amlodipine",), "src": _ML + "a692044.html",
+        "tips": ["بيستخدم لضغط الدم العالي وبعض أنواع ألم الصدر.", "لو الدكتور كتبلك أكل قليل الملح، اتبعه بدقة.",
+                 "لو نسيت جرعة: خدها أول ما تفتكر، ولو باقي أقل من 12 ساعة على الجرعة الجاية سيبها، ومتضاعفش."]},
+    "azithromycin": {"alias": ("azithromycin",), "src": _ML + "a697037.html",
+        "tips": ["مضاد حيوي. مبيعالجش البرد ولا الإنفلونزا.", "كمّل أكلك العادي إلا لو دكتورك قال غير كده.", _TIPS_MISSED]},
+    "cetirizine": {"alias": ("cetirizine",), "src": _ML + "a623043.html",
+        "tips": ["مضاد هيستامين لأعراض الحساسية: عطس، سيلان الأنف، حكة، وكمان الأرتيكاريا.", "كمّل أكلك العادي إلا لو دكتورك قال غير كده.", _TIPS_MISSED]},
+    "diclofenac": {"alias": ("diclofenac",), "src": _ML + "a689002.html",
+        "tips": ["بيخفف الألم والتورم والتيبس في التهاب المفاصل والألم الخفيف إلى المتوسط.", "كمّل أكلك العادي إلا لو دكتورك قال غير كده.", _TIPS_MISSED]},
+}
+MED_TIPS_NOTE = "معلومات عامة من مصدر عام، مش نصيحة طبية ولا قرار جرعات. اسأل الدكتور أو الصيدلي."
+
+
+def tips_for(active):
+    """General, sourced tips only for a single-ingredient match. Returns None if not exactly one known ingredient."""
+    import re as _re
+    parts = [p for p in _re.split(r"[+/,;&]| and ", str(active or "").lower()) if p.strip()]
+    if len(parts) != 1:
+        return None
+    w = _re.sub(r"[^a-z]", " ", parts[0]).split()
+    for k, v in MED_TIPS.items():
+        if any(a in w for a in v["alias"]):
+            return {"ingredient": k, "tips": v["tips"], "src": v["src"], "note": MED_TIPS_NOTE}
+    return None

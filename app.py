@@ -212,7 +212,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 140 - تنقل ثابت بخمس أقسام"
+_VB_TXT = "✨ نسخة 141 - نصائح عامة بمصدر"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -973,6 +973,10 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("141", "نصائح عامة بمصدر", [
+        "في «البحث الموحد»: لو المادة الفعالة للصنف مادة واحدة من 10 مواد شائعة، بتظهر نصايح عامة قصيرة ومعاها رابط المصدر (MedlinePlus). ومفيش جرعات.",
+        "الأصناف المركبة أو اللي مش في القايمة ما بتظهرش لها نصايح، ومفيش تخمين.",
+    ]),
     ("90", "استوديو تحركات الأسعار", [
         "📈 في «استوديو التقارير»: مسودة «تحركات الأسعار» (الأعلى ارتفاعًا والأعلى انخفاضًا) من سجل عروضك إنت — بتتجهز بس لو الصنف له عرضين بسعرين مختلفين، ومفيش أسماء موردين. تراجعها وتنشرها بنفسك.",
     ]),
@@ -3411,6 +3415,12 @@ if _page == "search":
             _b = item_base(_row['name'], _idf)
             if _b is not None:
                 st.caption(f"أساسي متعلم من فواتيرك وعروضك: {_b}% (تقديري).")
+        _tp = tips_for(_row.get('active'))
+        if _tp:
+            with st.expander("💡 نصائح عامة بمصدر"):
+                for _t in _tp["tips"]:
+                    st.write("- " + _t)
+                st.caption(_tp["note"] + " المصدر: " + _tp["src"])
         _eq = [e for e in equivalents_for(_i, _dfd, st.session_state["aidx"]) if not e.pop("same_item")]
         if _eq:
             st.write(f"**مثائل وبدائل بنفس المادة الفعالة ({_row['active']}):**")
@@ -3723,4 +3733,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 140 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 141 · Streamlit {st.__version__}")
