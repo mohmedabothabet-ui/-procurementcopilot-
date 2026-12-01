@@ -175,7 +175,7 @@ def _open_reset_requests():
 
 def _entrance_screen():
     """بوابة التطبيق: دخول بحساب / إنشاء حساب / استرجاع بيانات / دخول أدمن. كلمة سر واحدة للكل خلاص مفيش."""
-    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 135 - مساعد الأدمن: صحة العميل وخطة الأسبوع والشذوذ</span>
+    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 136 - مساعد الأدمن: قرار الصبح وقمع التفعيل وصندوق التسعير</span>
 <h1>مساعد الصيدلي</h1>
 <p>مشتريات صيدليتك في مكان واحد: المخزون، العروض، المقارنة، والأسعار. بياناتك محلية افتراضيًا: الملف على جهازك، والحفظ السحابي اختياري وبتفتحه إنت.</p>
 </div>""", unsafe_allow_html=True)
@@ -933,6 +933,11 @@ _CHANGELOG = [
     ("90", "استوديو تحركات الأسعار", [
         "📈 في «استوديو التقارير»: مسودة «تحركات الأسعار» (الأعلى ارتفاعًا والأعلى انخفاضًا) من سجل عروضك إنت — بتتجهز بس لو الصنف له عرضين بسعرين مختلفين، ومفيش أسماء موردين. تراجعها وتنشرها بنفسك.",
     ]),
+    ("136", "مساعد الأدمن: قرار الصبح وقمع التفعيل وصندوق التسعير", [
+        "«قرار الصبح»: إجراء واحد موصى بيه ودليلين بمقاماتهم وتاريخهم، ومكسب ومخاطرة والفحص الجاي. قواعد مكتوب إنها تقدير.",
+        "«قمع التفعيل»: سجّل، دخل، دخل آخر 7 أيام، مدفوع، من سجل الحسابات. أول استيراد وأول مسودة أوردر مكتوبين «مش متقاس» لأنهم مش متتبعين، ومفيش مقارنة على عينة صغيرة.",
+        "«صندوق التسعير»: حاسبة افتراضية بالجنيه المصري بس (سعر، عدد حسابات، نسبة دفع، تكلفة شهرية). النتيجة افتراضية مش فعلية ومش بتغيّر باقات ولا بتبعت أسعار.",
+    ]),
     ("135", "مساعد الأدمن: صحة العميل وخطة الأسبوع والشذوذ", [
         "جدول «صحة الحسابات»: درجة من 100 لكل حساب مرتبة من الأضعف، وسبب كل خصم مكتوب (غياب، انتهاء، طلب كلمة سر). الدرجة تقدير بقواعد معلنة مش تنبؤ.",
         "«خطة الأسبوع»: إجراءات مرتبة بالأولوية وكل إجراء معاه سببه ومقاسه، من سجل الحسابات بس.",
@@ -1228,7 +1233,7 @@ def _go(p):
     st.session_state["_page"] = p
 
 if _page == "home":
-    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 135 - مساعد الأدمن: صحة العميل وخطة الأسبوع والشذوذ</span>
+    st.markdown("""<div class='hero'><span class='hero-badge'>✨ نسخة 136 - مساعد الأدمن: قرار الصبح وقمع التفعيل وصندوق التسعير</span>
 <h1>مساعد الصيدلي</h1>
 <p>مشتريات صيدليتك في مكان واحد: المخزون، العروض، المقارنة، والأسعار - من ملفك على جهازك.</p>
 </div>""", unsafe_allow_html=True)
@@ -3530,6 +3535,26 @@ if _page == "accounts":
         st.markdown("##### 📈 تسجيلات آخر 4 أسابيع")
         st.bar_chart(pd.DataFrame({"تسجيلات": _ins["weekly_signups"]}, index=["قبل 4 أسابيع", "قبل 3", "قبل 2", "الأسبوع ده"]))
         st.caption(_ins["forecast_label"])
+        st.markdown("##### 🎯 قرار الصبح")
+        _db = admin_decision_brief(_store)
+        st.success("**الإجراء:** " + _db["action"])
+        st.markdown("- دليل 1: " + _db["evidence"][0] + "\n- دليل 2: " + _db["evidence"][1] + "\n- المكسب: " + _db["upside"] + "\n- المخاطرة: " + _db["risk"] + "\n- الفحص الجاي: " + _db["next_check"])
+        st.caption(_db["label"])
+        st.markdown("##### 🪜 قمع التفعيل (من المتقاس بس)")
+        _fn = admin_funnel(_store)
+        st.dataframe(pd.DataFrame(_fn["rows"]), use_container_width=True, hide_index=True)
+        st.caption("مش متقاس: " + "، ".join(_fn["not_measured"]) + ". " + _fn["caveat"])
+        st.markdown("##### 💰 صندوق التسعير (افتراضي، جنيه مصري فقط)")
+        _pc1, _pc2, _pc3, _pc4 = st.columns(4)
+        _pp = _pc1.number_input("سعر الباقة الشهري (ج.م)", min_value=0.0, value=500.0, step=50.0, key="px_price")
+        _pb = _pc2.number_input("عدد الحسابات المفترض", min_value=0, value=int(_ins["total"]) or 10, step=1, key="px_base")
+        _pcv = _pc3.number_input("نسبة اللي يدفعوا % (افتراض)", min_value=0.0, max_value=100.0, value=20.0, step=5.0, key="px_conv")
+        _pk = _pc4.number_input("تكلفة شهرية (ج.م)", min_value=0.0, value=0.0, step=50.0, key="px_cost")
+        _px = pricing_sandbox(_pp, _pb, _pcv, _pk)
+        if _px is None:
+            st.warning("المدخلات مش صالحة (السعر لازم أكبر من صفر).")
+        else:
+            st.info(f"افتراضي: {_px['payers']} دافع × {_pp:g} ج.م = {_px['monthly_revenue']:g} ج.م شهريًا، الصافي {_px['net']:g} ج.م، نقطة التعادل {_px['break_even_payers']} دافع. {_px['note']}")
         st.markdown("##### 🩺 صحة الحسابات (تقدير بقواعد معلنة)")
         st.dataframe(pd.DataFrame(admin_health_table(_store)), use_container_width=True, hide_index=True)
         st.markdown("##### 🗓️ خطة الأسبوع")
@@ -3594,4 +3619,4 @@ if _page == "download":
     _url = "[InternetShortcut]\nURL=https://settings-ah7vk2ocovismrnuswjnbp.streamlit.app/\n"
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
-st.caption(f"نسخة 135 · Streamlit {st.__version__}")
+st.caption(f"نسخة 136 · Streamlit {st.__version__}")

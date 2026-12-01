@@ -3925,7 +3925,7 @@ def user_data_load(url, key, token):
         return None, e
     return r, None
 
-BUILD_ID = "135"
+BUILD_ID = "136"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
@@ -5856,3 +5856,67 @@ def admin_ask(ins, question, store=None, today=None):
         if any(w in q for w in ("صحة", "درجة", "health")):
             return "\n".join(f"{r['المستخدم']}: {r['الدرجة (تقدير)']} {r['الحالة']} ({r['الأسباب']})" for r in admin_health_table(store, today))
     return _old_admin_ask(ins, question)
+
+
+# ---------- v136: قرار الصبح v2 + قمع التفعيل المقاس + صندوق تسعير افتراضي ----------
+def admin_funnel(store, today=None):
+    """قمع من اللي بيتقاس فعلاً في سجل الحسابات. اللي مش متتبع بيتكتب مش متقاس مش رقم."""
+    t = today or dt.date.today()
+    users = (store or {}).get("users", {}) or {}
+    n = len(users)
+    en = [r for r in users.values() if r.get("enabled")]
+    logged = [r for r in users.values() if r.get("last_login")]
+    recent = [r for r in logged if _d(r["last_login"]) and 0 <= (t - _d(r["last_login"])).days <= 7]
+    paid = [r for r in users.values() if r.get("plan") == "paid"]
+    steps = [("سجّل", n, n), ("دخل مرة على الأقل", len(logged), n), ("دخل آخر 7 أيام (مؤشر نشاط)", len(recent), n), ("مدفوع", len(paid), n)]
+    rows = [{"الخطوة": a, "العدد": b, "من": c, "النسبة": (round(100 * b / c, 1) if c else None)} for a, b, c in steps]
+    return {"rows": rows, "not_measured": ["أول استيراد ناجح", "أول مسودة أوردر", "محاولات مقابل إتمام"],
+            "caveat": ("العينة " + str(n) + " حساب: وصف مش استنتاج، ومفيش مقارنة أو A/B." if n < 10 else "العينة " + str(n) + " حساب."),
+            "enabled": len(en)}
+
+def admin_decision_brief(store, today=None):
+    """قرار واحد موصى بيه + دليلين بمقاماتهم + مكسب ومخاطرة + الفحص الجاي. قواعد، تقدير."""
+    t = today or dt.date.today()
+    ins = admin_insights(store, t)
+    n, act = ins["total"], ins["active"]
+    stamp = ins["today"]
+    cover = f"التغطية: {n} حساب في سجل الحسابات، مفيش بيانات استخدام"
+    if ins["open_resets"]:
+        u = ins["open_resets"][0]
+        act_, ev1 = f"غيّر كلمة سر @{u} وابعتها بطريقة آمنة", f"{len(ins['open_resets'])} طلب كلمة سر مفتوح من {n} حساب ({stamp})"
+        up, risk = "عميل يرجع يشتغل", "إرسال الكلمة بطريقة غير آمنة؛ ابعتها على قناة خاصة"
+    elif ins["expired_enabled"]:
+        u = ins["expired_enabled"][0]
+        act_, ev1 = f"جدّد أو عطّل @{u}", f"{len(ins['expired_enabled'])} حساب منتهي ومفعّل من {act} شغال ({stamp})"
+        up, risk = "اتساق الاشتراكات", "تعطيل حساب لسه محتاجه؛ اسأل العميل الأول"
+    elif ins["expiring7"]:
+        act_, ev1 = "ابعت تذكير تجديد (مسودة)", f"{len(ins['expiring7'])} حساب ينتهي خلال 7 أيام من {act} شغال ({stamp})"
+        up, risk = "تجديد مبكر", "رسالة تبان ضغط بيع؛ خليها سؤال مش عرض"
+    elif ins["never_logged_in"]:
+        act_, ev1 = "ابعت ترحيب بخطوة واحدة", f"{len(ins['never_logged_in'])} من {act} حساب شغال عمره ما دخل ({stamp})"
+        up, risk = "تفعيل حساب واحد على الأقل", "الترحيب مش هيفرق لو المشكلة في الشاشة الأولى نفسها"
+    elif ins["dormant"]:
+        act_, ev1 = "اسأل الغايبين عن السبب", f"{len(ins['dormant'])} من {act} حساب غايب 14 يوم+ ({stamp})"
+        up, risk = "معرفة سبب التوقف", "رد قليل بسبب العينة الصغيرة"
+    else:
+        act_, ev1 = "كلّم عميل فعّال واسأله أنهي شاشة وفّرت عليه وقت", f"مفيش تنبيهات من {n} حساب ({stamp})"
+        up, risk = "ترتيب التطوير على كلام حقيقي", "رأي عميل واحد مش دليل"
+    ev2 = f"المدفوع {ins['paid']} من {n}" + (f" ({ins['paid_share']}%)" if ins["paid_share"] is not None else "") + "؛ " + cover
+    return {"action": act_, "evidence": [ev1, ev2], "upside": up, "risk": risk,
+            "next_check": "ارجع بعد 7 أيام وشوف نفس المؤشر (" + (t + dt.timedelta(days=7)).isoformat() + ")",
+            "label": "تقدير بقواعد: مش توصية مؤكدة", "n": n}
+
+def pricing_sandbox(price_egp, base_accounts, conversion_pct, monthly_cost_egp):
+    """حاسبة افتراضية بالجنيه المصري فقط. كل المخرجات افتراضية، مش بتغيّر باقات ولا بتبعت أسعار."""
+    try:
+        p, b, c, k = float(price_egp), int(base_accounts), float(conversion_pct), float(monthly_cost_egp)
+    except Exception:
+        return None
+    if min(p, b, c, k) < 0 or c > 100 or any(x != x for x in (p, c, k)) or p == 0:
+        return None
+    payers = int(round(b * c / 100))
+    rev = round(payers * p, 2)
+    be = int(-(-k // p)) if k > 0 else 0
+    return {"currency": "EGP", "hypothetical": True, "payers": payers, "monthly_revenue": rev,
+            "monthly_cost": k, "net": round(rev - k, 2), "break_even_payers": be,
+            "note": "افتراضي مش فعلي. الأسعار دي مش متحققة من السوق، ومفيش حاجة اتغيّرت في الباقات."}
