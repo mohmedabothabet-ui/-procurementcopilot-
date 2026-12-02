@@ -985,6 +985,12 @@ def check_invoice(offers, invoice, invoice_vat=False, offer_vat=False, vat_rate=
             else:
                 out(line, "صنف مش في العرض", inet=uprice)
             continue
+        _fok = [o for o in cands if forms_ok(line["item"], o["item"])]
+        if not _fok:
+            out(line, "تحقق: الشكل الدوائي مختلف", cands[0],
+                note="الفاتورة والعرض بشكلين دوائيين مختلفين (شراب/أقراص/كريم...): مش بيتقارنوا", inet=uprice)
+            continue
+        cands = _fok
         o_str = {id(o): strength(_no_pack(o["item"])) for o in cands}
         if s:
             same = [o for o in cands if o_str[id(o)] == s]
@@ -1028,6 +1034,9 @@ def check_invoice(offers, invoice, invoice_vat=False, offer_vat=False, vat_rate=
             continue
         net = nets[0]
         o = next(o for o in cands if round(onet(o), 2) == net)
+        if net <= 0 or cmp_price <= 0:
+            out(line, "تحقق: سعر صفر", o, net, note="سعر الفاتورة أو العرض صفر (بونص مجاني؟): مش بيتحسب فرق", inet=uprice)
+            continue
         diff = round(cmp_price - net, 2)
         pct = round((cmp_price / net - 1) * 100, 1) if net else 0
         q = line.get("qty")
@@ -1040,6 +1049,9 @@ def check_invoice(offers, invoice, invoice_vat=False, offer_vat=False, vat_rate=
         note = ""
         if invoice_vat: note += f"اتفكت ضريبة {vat_rate:g}% من سعر الفاتورة. "
         if offer_vat: note += f"سعر العرض بعد فك ضريبة {vat_rate:g}%. "
+        _bn = str((o or {}).get("bonus") or "").strip()
+        if _bn and _bn.lower() not in ("nan", "none", "0"):
+            note += f"العرض فيه بونص ({_bn}): راجع إن البونص اتصرف في الاستلام. "
         out(line, status, o, net, pct, round(diff * q, 2) if q else diff, note.strip(), inet=uprice)
     return pd.DataFrame(rows)
 
@@ -1548,6 +1560,47 @@ def stock_display_names(d):
     can carry mojibake from the source system; the matched column is the clean bridge."""
     alt = d["الصنف في القاموس"].fillna("").astype(str).str.strip()
     return alt.where(alt != "", d["الصنف"])
+
+def abc_analysis(stock, a_cut=80.0, b_cut=95.0):
+    """v159: ABC / turnover analysis from the pharmacy's OWN stock sheet. Never guesses:
+    items without a monthly sales number are left out (listed in .attrs['skipped']).
+    Basis is sales value (monthly sales x unit cost) when the unit cost is known for the whole
+    sheet, otherwise sales units. A = items making the first a_cut% of the basis, B = up to b_cut%, C = the rest.
+    Cover days = on-hand / monthly sales x 30 (an estimate from last month's sales, not a forecast)."""
+    cols = ["الصنف", "مبيعات الشهر", "تكلفة الوحدة", "الأساس", "النسبة %", "تراكمي %", "الفئة", "أيام التغطية"]
+    out0 = pd.DataFrame(columns=cols)
+    if stock is None or len(stock) == 0:
+        return out0
+    try:
+        d = fix_stock_sheet(stock)
+    except Exception:
+        return out0
+    if d is None or d.empty or "مبيعات الشهر" not in d.columns:
+        return out0
+    sales = _pn(d["مبيعات الشهر"], errors="coerce")
+    onhand = _pn(d["الكمية"], errors="coerce") if "الكمية" in d.columns else pd.Series(float("nan"), index=d.index)
+    tq = _pn(d["إجمالي الكمية"], errors="coerce") if "إجمالي الكمية" in d.columns else pd.Series(float("nan"), index=d.index)
+    tc = _pn(d["إجمالي التكلفة"], errors="coerce") if "إجمالي التكلفة" in d.columns else pd.Series(float("nan"), index=d.index)
+    cost = (tc / tq.where(tq > 0)).where(tc > 0)
+    ok = sales.notna() & (sales > 0) & d["الصنف"].astype(str).str.strip().ne("")
+    skipped = int((~ok).sum())
+    if not ok.any():
+        out0.attrs["skipped"] = skipped
+        return out0
+    x = pd.DataFrame({"الصنف": d["الصنف"].astype(str).str.strip(), "مبيعات الشهر": sales, "تكلفة الوحدة": cost.round(2), "_q": onhand})[ok]
+    use_value = bool(x["تكلفة الوحدة"].notna().all())
+    x["_b"] = (x["مبيعات الشهر"] * x["تكلفة الوحدة"]) if use_value else x["مبيعات الشهر"]
+    x = x.sort_values("_b", ascending=False).reset_index(drop=True)
+    tot = float(x["_b"].sum())
+    x["النسبة %"] = (x["_b"] / tot * 100).round(2)
+    prev = (x["_b"].cumsum() - x["_b"]) / tot * 100
+    x["تراكمي %"] = (x["_b"].cumsum() / tot * 100).round(2)
+    x["الفئة"] = ["A" if pv < a_cut else ("B" if pv < b_cut else "C") for pv in prev]
+    x["الأساس"] = "قيمة المبيعات (تقدير)" if use_value else "وحدات المبيعات"
+    x["أيام التغطية"] = (x["_q"] / x["مبيعات الشهر"] * 30).round(0).where(x["_q"].notna() & (x["_q"] >= 0))
+    out = x[cols].reset_index(drop=True)
+    out.attrs["skipped"] = skipped
+    return out
 
 def suggested_order(stock, default_min=5, cover_weeks=2.0):
     """Build the suggested-order table from the بياناتي stock sheet. An item enters
@@ -4082,7 +4135,7 @@ def user_data_load(url, key, token):
         return None, e
     return r, None
 
-BUILD_ID = "158"
+BUILD_ID = "159"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
