@@ -212,7 +212,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 146 - دليل بداية حسب نوع نشاطك"
+_VB_TXT = "✨ نسخة 147 - مسودة توزيع الطلبية على الموردين"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -973,6 +973,10 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("147", "مسودة توزيع الطلبية على الموردين", [
+        "🧩 في العروض والمقارنة: توزيع الطلبية المقترحة على أكتر من مورد، مع حد أدنى للطلبية لكل مورد وأيام الآجل. مورد تحت حده الأدنى بيتنقل لأرخص بديل لو كل أصنافه ليها بديل، وإلا بيفضل مع علامة.",
+        "مسودة بس: مفيش إرسال ولا تواصل مع أي مورد. الآجل بيتحسب في السعر بس لو كتبت نسبة التمويل الشهرية بنفسك.",
+    ]),
     ("146", "دليل بداية حسب نوع نشاطك", [
         "🏪 في الرئيسية: اختار نوع نشاطك (صيدلية، موزع، مصنع، محل صغير) يظهرلك ترتيب الشاشات الأنسب ليك وأزرار تفتحها بضغطة. الاختيار بيتحفظ مع إعداداتك.",
         "تنبيه: ده دليل بداية فقط. نفس الأدوات متاحة للكل، ومفيش شاشات منفصلة لكل نشاط لسه.",
@@ -2685,6 +2689,29 @@ if _page == "offers":
                     st.text_area("المسودة", od["message"], height=200, key=f"ord_{od['supplier']}")
                     import urllib.parse
                     st.link_button(f"افتح واتساب بطلب {od['supplier']}", "https://wa.me/?text=" + urllib.parse.quote(od["message"]))
+        with st.expander("🧩 توزيع الطلبية على الموردين (مسودة، مفيش إرسال)"):
+            st.caption("اكتب الحد الأدنى للطلبية وأيام الآجل لكل مورد (لو معروفين). التوزيع بيبدأ من أرخص مورد لكل صنف، ومورد تحت حده الأدنى بيتنقل لأرخص بديل لو كل أصنافه ليها بديل.")
+            _sp_sups = sorted({str(o["supplier"]) for o in offers})
+            _sp_min, _sp_days = {}, {}
+            for _sp in _sp_sups:
+                _spa, _spb = st.columns(2)
+                _sp_min[_sp] = _spa.number_input(f"الحد الأدنى لـ {_sp} (جنيه)", min_value=0.0, value=0.0, step=100.0, key=f"spmin_{_sp}")
+                _sp_days[_sp] = _spb.number_input(f"أيام الآجل عند {_sp}", min_value=0, value=0, step=1, key=f"spday_{_sp}")
+            _sp_rate = st.number_input("نسبة تمويل شهرية % (اختياري، لو صفر الآجل بيتعرض بس ومش بيدخل في السعر)", min_value=0.0, value=0.0, step=0.5, key="sp_rate")
+            _sl, _ss, _sn = split_order(allo, cmp_, _sp_min, _sp_days, _sp_rate)
+            if len(_sl):
+                st.dataframe(_ss, use_container_width=True, hide_index=True)
+                st.dataframe(_sl, use_container_width=True, hide_index=True)
+                for _n in _sn:
+                    st.caption("• " + _n)
+                _sbuyer = st.text_input("اسمك / اسم الصيدلية (اختياري)", key="split_buyer")
+                for _od in split_order_messages(_sl, _sbuyer.strip()):
+                    st.markdown(f"**مسودة طلب لـ {_od['supplier']}** — {_od['items']} صنف، إجمالي {_od['total']:,.2f} جنيه")
+                    st.text_area("المسودة", _od["message"], height=180, key=f"splitmsg_{_od['supplier']}")
+                st.caption("مسودة بس: راجعها وابعتها بنفسك. الأداة ما بتبعتش ولا بتكلم أي مورد.")
+            else:
+                for _n in _sn:
+                    st.caption(_n)
         _sup_opts = sorted(cmp_["أرخص مورد"].unique())
         with st.expander("اعتمد العروض المتفق عليها (لمطابقة الفاتورة تلقائي)"):
             st.caption("بعد ما تتفق مع المورد: اختاره هنا ودوس «اعتمد». مطابقة الفاتورة تحت هتستخدم الأسعار المتفق عليها دي على طول، من غير ما ترفع ملف العرض تاني.")
@@ -3804,4 +3831,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 146 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 147 · Streamlit {st.__version__}")

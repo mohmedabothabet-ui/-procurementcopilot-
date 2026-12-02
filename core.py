@@ -6008,3 +6008,93 @@ def tips_for(active):
         if any(a in w for a in v["alias"]):
             return {"ingredient": k, "tips": v["tips"], "src": v["src"], "note": MED_TIPS_NOTE}
     return None
+
+
+# ---------- v147: مسودة توزيع الطلبية على الموردين (مسودة بس، مفيش إرسال) ----------
+def split_order(allo, cmp_, min_order=None, terms_days=None, monthly_rate=0.0):
+    """Split the suggested order across suppliers. Start from the cheapest offer per item.
+    A supplier whose order total is under its minimum is merged into the next-cheapest
+    suppliers only when EVERY one of its items has an alternative; otherwise it stays and
+    is flagged. monthly_rate (percent per month, user-entered, default 0) turns credit days
+    into an effective price: nothing is assumed when it is 0. Returns (lines_df, summary_df,
+    notes). Draft only."""
+    min_order = {str(k): float(v or 0) for k, v in (min_order or {}).items()}
+    terms_days = {str(k): float(v or 0) for k, v in (terms_days or {}).items()}
+    rate = float(monthly_rate or 0) / 100.0
+    notes = []
+    if allo is None or len(allo) == 0 or cmp_ is None or len(cmp_) == 0:
+        return pd.DataFrame(), pd.DataFrame(), ["مفيش عروض أو كميات مقترحة عشان نوزع."]
+    need = {str(r["الصنف"]): int(r["الكمية المقترحة"]) for _, r in cmp_.iterrows() if int(r["الكمية المقترحة"] or 0) > 0}
+    if not need:
+        return pd.DataFrame(), pd.DataFrame(), ["مفيش أصناف محتاجة طلب دلوقتي."]
+    def eff(net, sup):
+        return float(net) * (1 + rate * terms_days.get(sup, 0.0) / 30.0)
+    opts = {}
+    for item, qty in need.items():
+        g = allo[allo["item"] == item]
+        if len(g) == 0:
+            continue
+        ok = g[~g["short_dated"]] if "short_dated" in g.columns else g
+        g = ok if len(ok) else g
+        lst = sorted(((eff(r["net"], str(r["supplier"])), float(r["net"]), str(r["supplier"])) for _, r in g.iterrows()))
+        opts[item] = lst
+    assign = {it: 0 for it in opts}
+    def cur(it):
+        return opts[it][assign[it]]
+    def totals():
+        t = {}
+        for it in opts:
+            _, net, sup = cur(it)
+            t[sup] = t.get(sup, 0.0) + net * need[it]
+        return t
+    base_total = sum(cur(it)[1] * need[it] for it in opts)
+    dropped = set()
+    for _ in range(20):
+        t = totals()
+        low = sorted((v, s) for s, v in t.items() if min_order.get(s, 0) > 0 and v < min_order[s] and s not in dropped)
+        if not low:
+            break
+        _, sup = low[0]
+        dropped.add(sup)
+        its = [it for it in opts if cur(it)[2] == sup]
+        alt = {}
+        for it in its:
+            k = next((i for i, o in enumerate(opts[it]) if o[2] != sup and o[2] not in dropped), None)
+            if k is None:
+                alt = None
+                break
+            alt[it] = k
+        if alt is None:
+            notes.append(f"«{sup}» تحت الحد الأدنى ومفيش بديل لكل أصنافه، فاضل زي ما هو مع علامة.")
+            continue
+        for it, k in alt.items():
+            assign[it] = k
+        notes.append(f"«{sup}» كان تحت الحد الأدنى، فاتنقلت أصنافه لأرخص مورد بديل.")
+    rows = []
+    for it in opts:
+        e, net, sup = cur(it)
+        rows.append({"الصنف": it, "المورد": sup, "الكمية": need[it], "السعر بعد الخصم": round(net, 2),
+                     "إجمالي السطر": round(net * need[it], 2), "أيام الآجل": int(terms_days.get(sup, 0))})
+    lines = pd.DataFrame(rows)
+    tot = lines.groupby("المورد")["إجمالي السطر"].sum()
+    srows = []
+    for sup, v in tot.items():
+        m = min_order.get(sup, 0)
+        srows.append({"المورد": sup, "عدد الأصناف": int((lines["المورد"] == sup).sum()), "الإجمالي": round(float(v), 2),
+                      "الحد الأدنى": m, "أيام الآجل": int(terms_days.get(sup, 0)),
+                      "الحالة": ("تحت الحد الأدنى ⚠️" if m > 0 and v < m else "تمام")})
+    summ = pd.DataFrame(srows)
+    extra = round(float(lines["إجمالي السطر"].sum()) - base_total, 2)
+    notes.append(f"تكلفة التوزيع مقارنة بأرخص مورد لكل صنف: {extra:+,.2f} جنيه." if extra else "التوزيع نفس تكلفة أرخص مورد لكل صنف.")
+    if rate == 0 and any(v > 0 for v in terms_days.values()):
+        notes.append("الآجل معروض للمقارنة بس: ما اتحسبش في السعر لأن نسبة التمويل الشهرية صفر.")
+    return lines, summ, notes
+
+
+def split_order_messages(lines, buyer=""):
+    """Per-supplier draft texts from split_order lines (draft: the user reviews and sends)."""
+    if lines is None or len(lines) == 0:
+        return []
+    df = lines.rename(columns={"المورد": "أرخص مورد", "الكمية": "الكمية المقترحة"})
+    df = df.assign(**{"حد أدنى عند الأرخص": 0})
+    return build_order_messages(df, buyer)
