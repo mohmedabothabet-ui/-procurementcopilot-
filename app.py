@@ -283,7 +283,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 160 - تحليل أ/ب/ج: الصنف المكرر بيتساب برا بدل ما يتحسب مرتين"
+_VB_TXT = "✨ نسخة 161 - المرتجعات والنواقص: النوع بيتفهم صح والكمية الصفر مش بتتسجل"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -1044,6 +1044,9 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("161", "المرتجعات والنواقص: النوع بيتفهم صح والكمية الصفر مش بتتسجل", [
+        "🛠️ لو النوع اتكتب «نواقص» أو «نقص» بقى يتفهم ناقص بدل ما يتحول لمرتجع بالغلط. والكمية صفر أو سالبة بتتفضّى بدل ما تتسجل كرقم.",
+    ]),
     ("160", "تحليل أ/ب/ج: الصنف المكرر بيتساب برا بدل ما يتحسب مرتين", [
         "🛠️ في تحليل أ/ب/ج لو نفس الصنف ظهر في أكتر من صف بيتساب برا ويتعد في «اتساب برا»، لأن مبيعاته ممكن تكون متكررة أو متقسمة ومش هنخمّن.",
     ]),
@@ -4067,4 +4070,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 160 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 161 · Streamlit {st.__version__}")
