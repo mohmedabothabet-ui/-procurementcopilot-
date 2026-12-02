@@ -212,7 +212,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 142 - بحث أدق ودليل شامل"
+_VB_TXT = "✨ نسخة 143 - إصلاح زرار الاسترجاع السحابي"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -973,6 +973,9 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("143", "إصلاح زرار الاسترجاع السحابي", [
+        "لو دوست «احفظ نسخة دلوقتي» والشاشة فاضية وفيه نسخة محفوظة، بتظهر رسالة المنع وزرار «استرجع آخر نسخة» بيفضل ظاهر تحتها في نفس اللحظة (كان بيستخبى لحد ما الصفحة تتحدّث).",
+    ]),
     ("142", "بحث أدق ودليل شامل", [
         "البحث الموحد: اكتب حرفين أو تلاتة من الاسم وتظهرلك اقتراحات تدوس على الصنف اللي تقصده - مفيش اختيار تلقائي لأسماء قصيرة.",
         "البحث بقى بيلاقي الأصناف بالتهجية التانية (زيثرون/xithrone، توسكان/tusskan، زيثروكان/zithrokan، ايرونيل/aironyl) وبتغييرات الحروف الشائعة.",
@@ -1558,19 +1561,19 @@ if _page == "data":
                         except Exception: return 0
                     if (_rw_("stock") + _rw_("reference") + _rw_("history")) == 0 and st.session_state.get("cloud_row"):
                         st.error("الشاشة فاضية وفيه نسخة محفوظة في حسابك — دوس «استرجع آخر نسخة» الأول، عشان منكتبش فوقها بنسخة فاضية.")
-                        st.stop()
-                    st.session_state["mydata_audit"] = audit_add(st.session_state.get("mydata_audit"), "محاولة حفظ سحابي", "بدأ الإرسال، النتيجة تظهر في الجلسة بعد الرد")
-                    _kts = (st.session_state.get("cloud_row") or {}).get("updated_at")
-                    _ok, _err, _nts, _cf = cloud_save_checked(_sb_url, _sb_key, st.session_state.get("cloud_token"), _b64.b64encode(_mydata_dl_bytes()).decode("ascii"), _kts, override=bool(st.session_state.get("cloud_override")))
-                    st.session_state["cloud_conflict"] = bool(_cf)
-                    st.session_state["mydata_audit"] = audit_add(st.session_state.get("mydata_audit"), "حفظ سحابي" if _ok else "حفظ اتمنع", "ناجح" if _ok else str(_err)[:100])
-                    if _ok:
-                        st.session_state["cloud_row"] = {"updated_at": _nts}
-                        st.session_state["cloud_override"] = False
-                        st.session_state["cloud_last_save"] = __import__("time").time()
-                        st.success("اتحفظت نسخة في حسابك ✅")
                     else:
-                        st.error(_err)
+                        st.session_state["mydata_audit"] = audit_add(st.session_state.get("mydata_audit"), "محاولة حفظ سحابي", "بدأ الإرسال، النتيجة تظهر في الجلسة بعد الرد")
+                        _kts = (st.session_state.get("cloud_row") or {}).get("updated_at")
+                        _ok, _err, _nts, _cf = cloud_save_checked(_sb_url, _sb_key, st.session_state.get("cloud_token"), _b64.b64encode(_mydata_dl_bytes()).decode("ascii"), _kts, override=bool(st.session_state.get("cloud_override")))
+                        st.session_state["cloud_conflict"] = bool(_cf)
+                        st.session_state["mydata_audit"] = audit_add(st.session_state.get("mydata_audit"), "حفظ سحابي" if _ok else "حفظ اتمنع", "ناجح" if _ok else str(_err)[:100])
+                        if _ok:
+                            st.session_state["cloud_row"] = {"updated_at": _nts}
+                            st.session_state["cloud_override"] = False
+                            st.session_state["cloud_last_save"] = __import__("time").time()
+                            st.success("اتحفظت نسخة في حسابك ✅")
+                        else:
+                            st.error(_err)
             if st.session_state.get("cloud_conflict"):
                 st.checkbox("فاهم إن الحفظ ده هيكتب فوق النسخة الأحدث من التاب أو الجهاز التاني (نزّلت نسخة احتياطية الأول)", key="cloud_override")
             with _c2:
@@ -3772,4 +3775,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 142 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 143 · Streamlit {st.__version__}")
