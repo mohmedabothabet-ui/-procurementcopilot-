@@ -10,6 +10,10 @@ def _pn(x, *a, **k):
     def _fix(v):
         if isinstance(v, str):
             t = v.translate(_AR_NUM).strip()
+            # v153: one number followed only by unit text ("4 علب", "12 ج", "30 قرص") reads as that number.
+            # Two numbers or an operator ("10+2", "3 x 8", "5-7") stay unread: ambiguous, never guessed.
+            _m = re.fullmatch(r"([-+]?\d[\d,]*\.?\d*)\s*[^\d\s+*/x\u00d7\-.,:][^\d+*/\u00d7=]*", t)
+            if _m: t = _m.group(1)
             return t.replace(",", "") if re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d+)?", t) else t
         return v
     try:
@@ -471,6 +475,7 @@ def parse_excel(f, supplier):
         rows.append(dict(item=str(r[ci]).strip(), supplier=supplier, price=p,
             discount=_disc, min_qty=(num(r[cm]) or 0) if cm else 0,
             expiry=parse_exp(r[ce]) if ce else None,
+            expiry_unread=bool(ce and not pd.isna(r[ce]) and str(r[ce]).strip() not in ("", "-", "nan") and parse_exp(r[ce]) is None),
             batch=(str(r[cb]).strip() if cb and not pd.isna(r[cb]) else ""),
             bonus=(str(r[g["bonus"]]).strip() if g.get("bonus") and not pd.isna(r[g["bonus"]]) else "")))
     return rows
@@ -697,6 +702,8 @@ def compare(offers, stock, cover_days=45, min_months=6, today=None, manual=None)
         g = g.sort_values("net"); ok = g[~g.short_dated]
         best = (ok if len(ok) else g).iloc[0]; worst = g.iloc[-1]
         note = "" if len(ok) else "كل العروض قريبة الانتهاء"
+        if "expiry_unread" in g.columns and bool(g.loc[g.index == best.name, "expiry_unread"].fillna(False).astype(bool).any()):
+            note = (note + " | " if note else "") + "صلاحية العرض الأرخص مكتوبة بصيغة مش مفهومة، راجعها"
         _pks = {x for x in g["pack"].tolist() if x == x and x} if "pack" in g.columns else set()
         if len(_pks) > 1: note = (note + " | " if note else "") + "عروض بعبوات مختلفة (" + "، ".join(str(int(x)) for x in sorted(_pks)) + ") راجع العبوة قبل المقارنة"
         s = st[item]; need = max(0, round(s["monthly_sales"] * cover_days / 30 - s["stock"]))
@@ -4074,7 +4081,7 @@ def user_data_load(url, key, token):
         return None, e
     return r, None
 
-BUILD_ID = "153"
+BUILD_ID = "154"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
