@@ -3,6 +3,23 @@ import pandas as pd
 
 AR = str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬", "0123456789.,")
 def norm(s): return str(s).translate(AR).strip()
+_AR_NUM = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫٬", "01234567890123456789.,")
+def _pn(x, *a, **k):
+    """v152: pd.to_numeric that also reads Arabic-Indic digits and their separators
+    (٤ -> 4, ٣٫٥ -> 3.5, ١٬٢٥٠ -> 1250). Everything else behaves exactly like pd.to_numeric."""
+    def _fix(v):
+        if isinstance(v, str):
+            t = v.translate(_AR_NUM).strip()
+            return t.replace(",", "") if re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d+)?", t) else t
+        return v
+    try:
+        if isinstance(x, pd.Series):
+            if x.dtype == object: x = x.map(_fix)
+        elif isinstance(x, str): x = _fix(x)
+    except Exception:
+        pass
+    return pd.to_numeric(x, *a, **k)
+
 def num(s):
     if s is None or (isinstance(s, float) and pd.isna(s)): return None
     if isinstance(s, (int, float)): return float(s)
@@ -120,6 +137,24 @@ ALIASES["hi-biotic"] += ["hi biotic", "hibiotic"]
 ALIASES["folic acid"].append("حمض الفوليك")
 ALIASES["betnovate"].append("بيتنوفات")
 
+_FORMS = (("liquid", ("شراب", "معلق", "syrup", "susp", "elixir", "محلول للشرب")),
+          ("inj", ("حقن", "امبول", "أمبول", "فيال", "vial", "inj", "amp ")),
+          ("topical", ("كريم", "مرهم", "جل ", "cream", "gel", "oint", "لوشن", "lotion")),
+          ("drops", ("نقط", "قطره", "قطرة", "drops", "drop")),
+          ("supp", ("لبوس", "تحاميل", "supp")),
+          ("spray", ("بخاخ", "spray", "inhaler", "استنشاق")),
+          ("solid", ("قرص", "اقراص", "أقراص", "كبسول", "tab", "cap", "كبسوله", "sachet", "اكياس", "فوار")))
+def dose_form(s):
+    """v152: coarse dosage-form class of an item name (liquid / inj / topical / drops / supp / spray / solid),
+    or None when the name does not say. Two items of the same drug with different known forms are different items."""
+    t = " " + _fold(norm(str(s)).lower()) + " "
+    for k, ws in _FORMS:
+        if any(_fold(w.lower()) in t for w in ws): return k
+    return None
+def forms_ok(a, b):
+    fa, fb = dose_form(a), dose_form(b)
+    return fa is None or fb is None or fa == fb
+
 def _key(s):
     if s is None: return ""
     t = _fold(norm(s).lower())
@@ -194,7 +229,7 @@ def _tonum(s):
     """v117: numeric parse that reads Arabic-Indic digits and separators (٣٫٥ -> 3.5, ١٢٬٥٠٠ -> 12500). Bad text -> NaN."""
     ser = s if isinstance(s, pd.Series) else pd.Series(s)
     t = ser.map(lambda x: x if (x is None or isinstance(x, (int, float))) else str(x).translate(_AR2EN).replace(",", "").strip())
-    return pd.to_numeric(t, errors="coerce")
+    return _pn(t, errors="coerce")
 
 def _pdt(s):
     """v116: date parser that never swaps day and month on ISO strings (YYYY-MM-DD is read as year-month-day);
@@ -414,7 +449,7 @@ def parse_excel(f, supplier):
         _used = {ci, cp, cm, ce, cb}
         for c in df.columns:
             if c in _used or any(x in norm(str(c)).lower() for x in _skip): continue
-            vals = pd.to_numeric(df[c], errors="coerce").dropna()
+            vals = _pn(df[c], errors="coerce").dropna()
             if len(vals) >= 10 and (vals > 0).mean() >= 0.8 and (vals <= 95).all() and vals.quantile(0.95) <= 70:
                 cd = c
                 break
@@ -574,7 +609,7 @@ def fix_stock(stock):
     # stock and sales, keeping the first written name. Different strengths of one brand
     # are different items and stay separate.
     stock = stock[["item", "stock", "monthly_sales"]].copy()
-    stock["_c"] = stock["item"].map(lambda x: canon(x) + "#" + strength(x))
+    stock["_c"] = stock["item"].map(lambda x: canon(x) + "#" + strength(x) + "#" + str(dose_form(x)))
     stock["_s"] = stock["stock"].fillna(0)
     stock["_m"] = stock["monthly_sales"].fillna(0)
     stock = (stock.groupby("_c", sort=False)
@@ -596,8 +631,8 @@ def compare(offers, stock, cover_days=45, min_months=6, today=None, manual=None)
     _cur = [""]
     def pick(c, s):
         """Best stock name for canonical c, preferring the same strength when given."""
-        if s and (c, s) in strong and letters_ok(_cur[0], strong[(c, s)]): return strong[(c, s)]
-        cands = [x for x in (base.get(c) or []) if letters_ok(_cur[0], x)]
+        if s and (c, s) in strong and letters_ok(_cur[0], strong[(c, s)]) and forms_ok(_cur[0], strong[(c, s)]): return strong[(c, s)]
+        cands = [x for x in (base.get(c) or []) if letters_ok(_cur[0], x) and forms_ok(_cur[0], x)]
         if not cands: return None
         if len(cands) == 1: return cands[0] if _strength_ok(s, cands[0]) else None
         for nm in cands:
@@ -644,6 +679,7 @@ def compare(offers, stock, cover_days=45, min_months=6, today=None, manual=None)
             # v152: same drug but a different pack count (24 tab vs 12 tab) is not the same item to price against.
             _po, _ps = pack_size(o["item"]), pack_size(k[0])
             if _po and _ps and _po != _ps: k = []
+            elif not forms_ok(o["item"], k[0]): k = []
         if not k: unmatched.append(o); continue
         o = dict(o, item=k[0], orig_item=o["item"], pack=pack_size(o["item"])); o["net"] = round(o["price"] * (1 - o["discount"] / 100), 2)
         _bn = parse_bonus(o.get("bonus"))
@@ -661,7 +697,7 @@ def compare(offers, stock, cover_days=45, min_months=6, today=None, manual=None)
         g = g.sort_values("net"); ok = g[~g.short_dated]
         best = (ok if len(ok) else g).iloc[0]; worst = g.iloc[-1]
         note = "" if len(ok) else "كل العروض قريبة الانتهاء"
-        _pks = {x for x in g["pack"].tolist() if x} if "pack" in g.columns else set()
+        _pks = {x for x in g["pack"].tolist() if x == x and x} if "pack" in g.columns else set()
         if len(_pks) > 1: note = (note + " | " if note else "") + "عروض بعبوات مختلفة (" + "، ".join(str(int(x)) for x in sorted(_pks)) + ") راجع العبوة قبل المقارنة"
         s = st[item]; need = max(0, round(s["monthly_sales"] * cover_days / 30 - s["stock"]))
         rows.append({"الصنف": item, "أرخص مورد": best.supplier, "السعر بعد الخصم": best.net,
@@ -798,7 +834,7 @@ def fix_discounts(df):
     for c in ("الصنف", "الشركة", "ملاحظة"):
         d[c] = d[c].fillna("").astype(str).str.strip()
     for c in ("أساسي %", "هامش جنيه"):
-        d[c] = pd.to_numeric(d[c], errors="coerce")
+        d[c] = _pn(d[c], errors="coerce")
     return d[d["الصنف"] != ""].reset_index(drop=True)
 
 def find_item_discount(item, discounts):
@@ -1494,7 +1530,7 @@ def fix_returns_sheet(df):
     _dt = _pdt(d["التاريخ"])
     d["التاريخ"] = _dt.dt.strftime("%Y-%m-%d").fillna(d["التاريخ"].fillna("").astype(str).str.strip())
     d.loc[d["التاريخ"].isin(["nan", "NaT", "None"]), "التاريخ"] = ""
-    d["الكمية"] = pd.to_numeric(d["الكمية"], errors="coerce")
+    d["الكمية"] = _pn(d["الكمية"], errors="coerce")
     d.loc[~d["النوع"].isin(["مرتجع", "ناقص"]), "النوع"] = "مرتجع"
     d.loc[d["الحالة"] == "", "الحالة"] = "مسودة"
     return d[d["الصنف"] != ""].reset_index(drop=True)
@@ -1518,14 +1554,14 @@ def suggested_order(stock, default_min=5, cover_weeks=2.0):
     d = fix_stock_sheet(stock)
     if d.empty:
         return pd.DataFrame(columns=cols)
-    onhand = pd.to_numeric(d["الكمية"], errors="coerce").fillna(0)
+    onhand = _pn(d["الكمية"], errors="coerce").fillna(0)
     # v109: no invented quantity. A real minimum from the file is the only basis for a suggested qty;
     # without it the qty stays EMPTY (the item still stays in review, the user types the qty).
-    mn_raw = pd.to_numeric(d["الحد الأدنى"], errors="coerce")
+    mn_raw = _pn(d["الحد الأدنى"], errors="coerce")
     has_min = mn_raw.notna() & (mn_raw > 0)
     mn = mn_raw.where(has_min)
     # v112: monthly sales from the file/import is the second real basis (labeled, weekly cover rule)
-    _sales = pd.to_numeric(d["مبيعات الشهر"], errors="coerce") if "مبيعات الشهر" in d.columns else pd.Series(float("nan"), index=d.index)
+    _sales = _pn(d["مبيعات الشهر"], errors="coerce") if "مبيعات الشهر" in d.columns else pd.Series(float("nan"), index=d.index)
     has_sales = _sales.notna() & (_sales > 0) & (~has_min)
     _wk = (_sales / 4.33).where(has_sales)
     try:
@@ -1535,8 +1571,8 @@ def suggested_order(stock, default_min=5, cover_weeks=2.0):
         _cw = 2.0
     # v113: min path keeps x2 (min is the user's own number); sales path uses the adjustable weeks of cover (estimate)
     sug = (mn * 2 - onhand).where(has_min, _wk * _cw - onhand).clip(lower=1)
-    _tq = pd.to_numeric(d["إجمالي الكمية"], errors="coerce")
-    cost = pd.to_numeric(d["إجمالي التكلفة"], errors="coerce") / _tq.where(_tq != 0)
+    _tq = _pn(d["إجمالي الكمية"], errors="coerce")
+    cost = _pn(d["إجمالي التكلفة"], errors="coerce") / _tq.where(_tq != 0)
     out = pd.DataFrame({
         "الصنف": stock_display_names(d), "الشركة": d["الشركة"],
         "الكمية الحالية": onhand, "الحد الأدنى": mn,
@@ -1545,9 +1581,9 @@ def suggested_order(stock, default_min=5, cover_weeks=2.0):
                         for h, hs in zip(has_min, has_sales)],
         "تكلفة الوحدة": cost.round(2),
         "قيمة مقترحة": (sug * cost).round(2),
-        "رصيد الكوته": pd.to_numeric(d["رصيد الكوته"], errors="coerce"),
+        "رصيد الكوته": _pn(d["رصيد الكوته"], errors="coerce"),
     })
-    _q = pd.to_numeric(d["رصيد الكوته"], errors="coerce")
+    _q = _pn(d["رصيد الكوته"], errors="coerce")
     out["الكمية المقترحة"] = [min(s, int(q)) if pd.notna(s) and pd.notna(q) and q > 0 else s
                               for s, q in zip(out["الكمية المقترحة"], _q)]
     out["قيمة مقترحة"] = (out["الكمية المقترحة"] * out["تكلفة الوحدة"]).round(2)
@@ -1592,7 +1628,7 @@ def fix_public(df):
     for c in ("الصنف", "الاسم الإنجليزي", "الشركة", "المادة الفعالة", "الباركود", "الوحدات", "الفئة"):
         d[c] = d[c].fillna("").astype(str).str.strip()
     for c in ("سعر الجمهور", "السعر السابق", "سعر الصيدلي التقديري (متعلم)", "تخمين تقريبي (متوسط الشركة)"):
-        d[c] = pd.to_numeric(d[c], errors="coerce")
+        d[c] = _pn(d[c], errors="coerce")
     d.loc[d["الصنف"] == "", "الصنف"] = d.loc[d["الصنف"] == "", "الاسم الإنجليزي"]
     return d[(d["الصنف"] != "") | (d["الاسم الإنجليزي"] != "")].reset_index(drop=True)
 
@@ -1663,8 +1699,8 @@ def fix_item_learned(df):
     d = d[ITEM_DISC_COLS]
     for c in ("الصنف", "الشركة", "آخر تحديث"):
         d[c] = d[c].fillna("").astype(str).str.strip()
-    d["أساسي % (متعلم)"] = pd.to_numeric(d["أساسي % (متعلم)"], errors="coerce")
-    d["عدد العينات"] = pd.to_numeric(d["عدد العينات"], errors="coerce").fillna(0).astype(int)
+    d["أساسي % (متعلم)"] = _pn(d["أساسي % (متعلم)"], errors="coerce")
+    d["عدد العينات"] = _pn(d["عدد العينات"], errors="coerce").fillna(0).astype(int)
     return d[d["الصنف"] != ""].reset_index(drop=True)
 
 def implied_base_samples(lines, index):
@@ -1761,7 +1797,7 @@ def fix_offer_log(df):
     d = d[OFFER_LOG_COLS]
     d["التاريخ"] = d["التاريخ"].fillna("").astype(str).str.strip()
     d["المورد"] = d["المورد"].fillna("").astype(str).str.strip()
-    d["عدد الأصناف"] = pd.to_numeric(d["عدد الأصناف"], errors="coerce")
+    d["عدد الأصناف"] = _pn(d["عدد الأصناف"], errors="coerce")
     return d[d["المورد"] != ""].reset_index(drop=True)
 
 def fix_counts(df):
@@ -1796,7 +1832,7 @@ def fix_reasons(df):
     d = d[REASON_COLS]
     for c in ("التاريخ", "الصنف", "المورد المتخطى", "المختار", "السبب"):
         d[c] = d[c].fillna("").astype(str).str.strip()
-    d["صافي الأرخص"] = pd.to_numeric(d["صافي الأرخص"], errors="coerce")
+    d["صافي الأرخص"] = _pn(d["صافي الأرخص"], errors="coerce")
     return d[d["الصنف"] != ""].reset_index(drop=True)
 
 def supplier_skip_stats(reasons):
@@ -1880,7 +1916,7 @@ def apply_receiving_to_stock(stock, rows):
             unmatched.append(r["الصنف"]); continue
         i = idx[0]
         add = (num(r.get("الكمية المستلمة")) or 0) + (num(r.get("البونص المستلم")) or 0)
-        cur = pd.to_numeric(d.at[i, "الكمية"], errors="coerce")
+        cur = _pn(d.at[i, "الكمية"], errors="coerce")
         d.at[i, "الكمية"] = (0 if pd.isna(cur) else cur) + add
         matched.append(r["الصنف"])
     return d, matched, unmatched
@@ -2081,7 +2117,7 @@ def fix_reference(df):
         if c not in REF_NUM:
             d[c] = d[c].fillna("").astype(str).str.strip()
     for c in REF_NUM:
-        d[c] = pd.to_numeric(d[c], errors="coerce")
+        d[c] = _pn(d[c], errors="coerce")
     d["الكود"] = d["الكود"].astype(str).str.strip()
     d["باركود"] = d["باركود"].astype(str).str.strip()
     return d[(d["الصنف"] != "") | (d["الكود"] != "")].reset_index(drop=True)
@@ -2474,8 +2510,8 @@ def margin_hunter(stock, pidx, thin_pct=20.0, cofix=None):
         if d.empty:
             return pd.DataFrame(columns=MARGIN_COLS)
         _cfx = cofix_map(cofix)
-        _tq = pd.to_numeric(d["إجمالي الكمية"], errors="coerce")
-        cost = pd.to_numeric(d["إجمالي التكلفة"], errors="coerce") / _tq.where(_tq != 0)
+        _tq = _pn(d["إجمالي الكمية"], errors="coerce")
+        cost = _pn(d["إجمالي التكلفة"], errors="coerce") / _tq.where(_tq != 0)
         rows = []
         _names = stock_display_names(d)
         for i in range(len(d)):
@@ -2778,7 +2814,7 @@ def offer_cycle_notes(history):
             return out
         h = history.copy()
         h["_d"] = pd.to_datetime(h["التاريخ"], errors="coerce")
-        h["_v"] = pd.to_numeric(h["الصافي"], errors="coerce")
+        h["_v"] = _pn(h["الصافي"], errors="coerce")
         for name, g in h.groupby("الصنف"):
             g = g.sort_values("_d", na_position="first", kind="stable")["_v"].dropna()
             if len(g) < 2:
@@ -2863,8 +2899,8 @@ def smart_priority(so, days_left=None, trend=None, exp_days=None):
         except Exception:
             pass
         try:
-            q = pd.to_numeric(r.get("رصيد الكوته"), errors="coerce")
-            sq = pd.to_numeric(r.get("الكمية المقترحة"), errors="coerce")
+            q = _pn(r.get("رصيد الكوته"), errors="coerce")
+            sq = _pn(r.get("الكمية المقترحة"), errors="coerce")
             if pd.notna(q) and q > 0 and pd.notna(sq) and sq >= q:
                 s += 10; why.append("الكوته محدودة - الطلب مقفول على رصيدها")
         except Exception:
@@ -2909,7 +2945,7 @@ def fix_approved(df):
     for c in ("الصنف", "العبوة", "تاريخ السريان", "المصدر"):
         d[c] = d[c].fillna("").astype(str).str.strip()
     for c in ("السعر القديم", "السعر الجديد"):
-        d[c] = pd.to_numeric(d[c], errors="coerce")
+        d[c] = _pn(d[c], errors="coerce")
     return d[d["الصنف"] != ""].reset_index(drop=True)
 
 
@@ -2921,9 +2957,9 @@ def anticipation_notes(stock=None, history=None, batches=None, lead_days=7):
     out = []
     try:
         if stock is not None and not stock.empty and "الصنف" in stock.columns:
-            q = pd.to_numeric(stock["الكمية"], errors="coerce") if "الكمية" in stock.columns else None
-            m = pd.to_numeric(stock["مبيعات الشهر"], errors="coerce") if "مبيعات الشهر" in stock.columns else None
-            qt = pd.to_numeric(stock["رصيد الكوته"], errors="coerce") if "رصيد الكوته" in stock.columns else None
+            q = _pn(stock["الكمية"], errors="coerce") if "الكمية" in stock.columns else None
+            m = _pn(stock["مبيعات الشهر"], errors="coerce") if "مبيعات الشهر" in stock.columns else None
+            qt = _pn(stock["رصيد الكوته"], errors="coerce") if "رصيد الكوته" in stock.columns else None
             for i, nm in enumerate(stock["الصنف"]):
                 try:
                     if q is not None and m is not None:
@@ -2953,12 +2989,12 @@ def anticipation_notes(stock=None, history=None, batches=None, lead_days=7):
             bq = {}
             for _, r in batches.iterrows():
                 k = _canon_fast(r.get("الصنف", ""))
-                qty = pd.to_numeric(r.get("الكمية"), errors="coerce")
+                qty = _pn(r.get("الكمية"), errors="coerce")
                 if k and pd.notna(qty): bq[k] = bq.get(k, 0) + qty
             ms = {}
             for _, r in stock.iterrows():
                 k = _canon_fast(r.get("الصنف", ""))
-                mm = pd.to_numeric(r.get("مبيعات الشهر"), errors="coerce")
+                mm = _pn(r.get("مبيعات الشهر"), errors="coerce")
                 if k and pd.notna(mm): ms[k] = mm
             for k, dy in ed.items():
                 if dy <= 90 and bq.get(k, 0) > 0 and ms.get(k, 0) > 0 and bq[k] > ms[k]:
@@ -2986,8 +3022,8 @@ def fix_orders(df):
             out[c] = ""
     for c in ("رقم الطلب", "التاريخ", "الحالة", "الأصناف"):
         out[c] = out[c].fillna("").astype(str)
-    out["عدد الأصناف"] = pd.to_numeric(out["عدد الأصناف"], errors="coerce")
-    out["القيمة المقترحة"] = pd.to_numeric(out["القيمة المقترحة"], errors="coerce")
+    out["عدد الأصناف"] = _pn(out["عدد الأصناف"], errors="coerce")
+    out["القيمة المقترحة"] = _pn(out["القيمة المقترحة"], errors="coerce")
     out.loc[~out["الحالة"].isin(ORDER_STATUSES), "الحالة"] = "قيد الانتظار"
     return out[ORDER_COLS]
 
@@ -3072,7 +3108,7 @@ def barcode_add(stock, code, qty):
     n = int(mask.sum())
     if n != 1:
         return stock, n
-    d.loc[mask, "الكمية"] = pd.to_numeric(d.loc[mask, "الكمية"], errors="coerce").fillna(0) + q
+    d.loc[mask, "الكمية"] = _pn(d.loc[mask, "الكمية"], errors="coerce").fillna(0) + q
     return d, 1
 
 def barcode_dict_info(public, code):
@@ -3131,14 +3167,14 @@ def suggested_order_xlsx(so):
                 **{"عدد الأصناف": ("الصنف", "count"),
                    "قيمة مقترحة": ("قيمة مقترحة", "sum")}).reset_index().rename(
                 columns={"الشركة": "المورد"})
-            summ["قيمة مقترحة"] = pd.to_numeric(summ["قيمة مقترحة"], errors="coerce").round(2)
+            summ["قيمة مقترحة"] = _pn(summ["قيمة مقترحة"], errors="coerce").round(2)
             total_row = pd.DataFrame([{"المورد": "الإجمالي", "عدد الأصناف": int(summ["عدد الأصناف"].sum()),
                                        "قيمة مقترحة": round(float(summ["قيمة مقترحة"].sum()), 2)}])
             summ = pd.concat([summ, total_row], ignore_index=True)
             summ.to_excel(w, sheet_name=_safe_sheet_name("ملخص", used), index=False)
             for comp, g in d.groupby(d["الشركة"].replace("", "بدون شركة"), dropna=False):
                 out = g[ORDER_EXPORT_COLS].copy()
-                tot = pd.DataFrame([{"الصنف": "الإجمالي", "قيمة مقترحة": pd.to_numeric(out["قيمة مقترحة"], errors="coerce").sum(min_count=1)}])
+                tot = pd.DataFrame([{"الصنف": "الإجمالي", "قيمة مقترحة": _pn(out["قيمة مقترحة"], errors="coerce").sum(min_count=1)}])
                 out = pd.concat([out, tot], ignore_index=True)
                 out.to_excel(w, sheet_name=_safe_sheet_name(comp, used), index=False)
         return b.getvalue()
@@ -3167,7 +3203,7 @@ def supplier_stats(history):
         h = h[h["المورد"] != ""]
         if h.empty:
             return pd.DataFrame(columns=SUP_STATS_COLS)
-        disc = pd.to_numeric(h.get("الخصم %"), errors="coerce")
+        disc = _pn(h.get("الخصم %"), errors="coerce")
         dt = _pdt(h.get("التاريخ"))
         n_items = h.groupby("المورد")["الصنف"].nunique() if "الصنف" in h.columns else h.groupby("المورد").size()
         out = pd.DataFrame({
@@ -3243,7 +3279,7 @@ def fix_controlled(df):
     for col in ("الصنف", "التشغيلة", "التاريخ", "ملاحظة"):
         d[col] = d[col].fillna("").astype(str).str.strip()
     for col in ("واردة", "منصرفة"):
-        d[col] = pd.to_numeric(d[col], errors="coerce").fillna(0)
+        d[col] = _pn(d[col], errors="coerce").fillna(0)
     d = d[(d["الصنف"] != "") & ((d["واردة"] != 0) | (d["منصرفة"] != 0) | (d["ملاحظة"] != ""))]
     return d.reset_index(drop=True)
 
@@ -3305,8 +3341,8 @@ def weekly_summary(stock=None, history=None, batches=None, orders=None,
         if stock is not None and not stock.empty:
             d = fix_stock_sheet(stock)
             if not d.empty and "مبيعات الشهر" in d.columns:
-                q = pd.to_numeric(d["الكمية"], errors="coerce")
-                m = pd.to_numeric(d["مبيعات الشهر"], errors="coerce")
+                q = _pn(d["الكمية"], errors="coerce")
+                m = _pn(d["مبيعات الشهر"], errors="coerce")
                 names = stock_display_names(d)
                 rows = []
                 for nm, qq, mm in zip(names, q, m):
@@ -3380,7 +3416,7 @@ def weekly_summary(stock=None, history=None, batches=None, orders=None,
         if controlled is not None and not controlled.empty and stock is not None and not stock.empty:
             mm = controlled_vs_stock(controlled, stock)
             if not mm.empty:
-                diff = mm[pd.to_numeric(mm["الفرق"], errors="coerce").fillna(0) != 0]
+                diff = mm[_pn(mm["الفرق"], errors="coerce").fillna(0) != 0]
                 miss = mm[mm["رصيد المخزون"].isna()]
                 if not diff.empty or not miss.empty:
                     L.append("💊 *سجل المواد المخدرة — محتاج مراجعة يدوية:*")
@@ -3429,7 +3465,7 @@ def weekly_summary(stock=None, history=None, batches=None, orders=None,
         try:
             _s = stock if stock is not None else pd.DataFrame()
             def _has(df, col):
-                return df is not None and len(df) > 0 and col in df.columns and (pd.to_numeric(df[col], errors="coerce").fillna(0) > 0).any()
+                return df is not None and len(df) > 0 and col in df.columns and (_pn(df[col], errors="coerce").fillna(0) > 0).any()
             if _s is None or len(_s) == 0:
                 _miss.append("شيت المخزون")
             else:
@@ -3701,7 +3737,7 @@ def answer_ask(intent, q, stock=None, history=None, reasons=None, recv=None, ite
         if len(rows) == 0:
             return (f"مفيش سعر مسجل لـ«{item}» في سجل الأسعار.", [])
         d = rows.copy()
-        d["_net"] = pd.to_numeric(d["الصافي"], errors="coerce")
+        d["_net"] = _pn(d["الصافي"], errors="coerce")
         d["_dt"] = _pdt(d["التاريخ"])
         d = d.sort_values("_dt", ascending=False).head(3)
         lines = []
@@ -3721,7 +3757,7 @@ def answer_ask(intent, q, stock=None, history=None, reasons=None, recv=None, ite
         if len(rows) == 0:
             return (f"مفيش سعر مسجل لـ«{item}» في سجل الأسعار.", [])
         d = rows.copy()
-        d["_net"] = pd.to_numeric(d["الصافي"], errors="coerce")
+        d["_net"] = _pn(d["الصافي"], errors="coerce")
         d["_dt"] = _pdt(d["التاريخ"])
         if intent == "cheapest":
             d2 = d.dropna(subset=["_net"])
@@ -3733,7 +3769,7 @@ def answer_ask(intent, q, stock=None, history=None, reasons=None, recv=None, ite
             return (f"أرخص صافي مسجل لـ«{item}»: {r['_net']:.2f} جنيه من «{r['المورد']}» (بتاريخ {r.get('التاريخ', '')}) — من سجل الأسعار عندك، متسجل من {n_sup} مورد. ده وصف للمسجل، مش توصية شراء.", [])
         d2 = d.sort_values("_dt", ascending=False)
         r = d2.iloc[0]
-        pr = pd.to_numeric(pd.Series([r.get("السعر")]), errors="coerce").iloc[0]
+        pr = _pn(pd.Series([r.get("السعر")]), errors="coerce").iloc[0]
         nt = r.get("_net")
         parts = [f"آخر سعر مسجل لـ«{item}»:"]
         if pd.notna(pr):
@@ -3777,7 +3813,7 @@ def ask_card(intent, q, stock=None, history=None, reasons=None, recv=None, item_
     if item and intent in ("cheapest", "last_price", "price_trend") and stock is not None and len(stock):
         rows = _ask_item_rows(stock, item)
         if len(rows):
-            qq = pd.to_numeric(rows["الكمية"], errors="coerce").fillna(0).sum()
+            qq = _pn(rows["الكمية"], errors="coerce").fillna(0).sum()
             extra.append(f"📦 رصيدك منه دلوقتي: {int(qq)} (من شيت المخزون)")
     if item and intent in ("cheapest", "last_price", "price_trend", "stock") and recv is not None and len(recv):
         rr = _ask_item_rows(recv, item)
@@ -4038,7 +4074,7 @@ def user_data_load(url, key, token):
         return None, e
     return r, None
 
-BUILD_ID = "152"
+BUILD_ID = "153"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
@@ -4426,7 +4462,7 @@ def market_pulse_data(item_disc=None, discounts=None, public=None, top_n=5):
         return [], ""
     d = item_disc if "متعلم" in dcol else discounts
     d = d.copy()
-    d["_d"] = pd.to_numeric(d[dcol], errors="coerce")
+    d["_d"] = _pn(d[dcol], errors="coerce")
     d = d[d["_d"].notna() & (d["_d"] > 0)]
     if not len(d):
         return [], ""
@@ -4489,7 +4525,7 @@ def stock_duplicates(stock, default_min=5):
         rows, gid = [], 0
         for n, x in d.groupby("_n", sort=False):
             gid += 1
-            q = pd.to_numeric(x["الكمية"], errors="coerce").fillna(0)
+            q = _pn(x["الكمية"], errors="coerce").fillna(0)
             comp = x["الشركة"].astype(str).str.strip() if "الشركة" in x.columns else pd.Series([""] * len(x), index=x.index)
             if comp.nunique() > 1:
                 cls, sug = "شركات مختلفة", "سيبهم منفصلين: شركة كل واحد غير التاني"
@@ -4555,7 +4591,7 @@ def unified_order_lines(so, offers, today=None, min_months=6, offers_seen_at="",
         out = []
         for _, r in so.iterrows():
             name = str(r["الصنف"])
-            _q0 = pd.to_numeric(r["الكمية المقترحة"], errors="coerce")
+            _q0 = _pn(r["الكمية المقترحة"], errors="coerce")
             qty = int(_q0) if pd.notna(_q0) else float("nan")
             src_q = ((("تقدير: " + str(r.get("أساس الكمية", "")) ) if str(r.get("أساس الكمية", "")).startswith("مبيعات") else "تقدير: الحد الأدنى×2 − الرصيد (الحد من ملفك)") if pd.notna(_q0)
                      else "مفيش أساس للكمية (مفيش حد أدنى ولا مبيعات): اكتبها بنفسك")
@@ -4635,7 +4671,7 @@ def merge_stock_duplicates(stock, classes=MERGE_SAFE, apply=False):
             return (stock, pd.DataFrame(columns=MERGE_LOG_COLS)) if apply else pd.DataFrame(columns=MERGE_LOG_COLS)
         base = base.copy()
         base["_n"] = base["الصنف"].astype(str).str.strip()
-        qn = pd.to_numeric(base["الكمية"], errors="coerce").fillna(0)
+        qn = _pn(base["الكمية"], errors="coerce").fillna(0)
         drop, log = [], []
         if "أكواد قديمة (مرجع)" not in base.columns:
             base["أكواد قديمة (مرجع)"] = ""
@@ -4736,7 +4772,7 @@ def apply_sales_to_stock(stock, sales):
         d = stock.copy()
         if "مبيعات الشهر" not in d.columns:
             d["مبيعات الشهر"] = float("nan")
-        d["مبيعات الشهر"] = pd.to_numeric(d["مبيعات الشهر"], errors="coerce")
+        d["مبيعات الشهر"] = _pn(d["مبيعات الشهر"], errors="coerce")
         rep["stock_rows"] = len(d)
         months = {m for m in sales["الشهر"] if m}
         nm = max(len(months), 1)
@@ -4781,8 +4817,8 @@ def data_coverage(md):
         rows.append(("المخزون", "✅" if ns else "❌", f"{ns:,} صنف" if ns else "مفيش شيت مخزون: من غيره مفيش طلب مقترح ولا تنبيه نواقص"))
         if ns:
             def cnt(c):
-                return int((pd.to_numeric(st_[c], errors="coerce").fillna(0) > 0).sum()) if c in st_.columns else 0
-            z = int((pd.to_numeric(st_["الكمية"], errors="coerce").fillna(0) <= 0).sum()) if "الكمية" in st_.columns else 0
+                return int((_pn(st_[c], errors="coerce").fillna(0) > 0).sum()) if c in st_.columns else 0
+            z = int((_pn(st_["الكمية"], errors="coerce").fillna(0) <= 0).sum()) if "الكمية" in st_.columns else 0
             rows.append(("رصيد صفر", "ℹ️", f"{z:,} من {ns:,}"))
             cs, cmn = cnt("مبيعات الشهر"), cnt("الحد الأدنى")
             rows.append(("مبيعات الشهر", "✅" if cs else "⚠️", f"{cs:,} صنف عليه مبيعات" if cs else "فاضية: مفيش كمية مقترحة من المبيعات (ارفع ملف مبيعات)"))
@@ -4832,7 +4868,7 @@ def chain_add(df, rows):
             _m = (base["نوع"] == "طلب") & (base["رقم الطلب"] == r["رقم الطلب"]) & (base["الصنف"] == r["الصنف"])
             if _m.any():
                 base = base.copy(); base.loc[_m, "الكمية"] = r["الكمية"]
-                if "سعر الوحدة" in base.columns and float(pd.to_numeric(pd.Series([r.get("سعر الوحدة", 0)]), errors="coerce").fillna(0).iloc[0]) > 0:
+                if "سعر الوحدة" in base.columns and float(_pn(pd.Series([r.get("سعر الوحدة", 0)]), errors="coerce").fillna(0).iloc[0]) > 0:
                     base.loc[_m, "سعر الوحدة"] = r["سعر الوحدة"]
                 seen.add(k); edited += 1; continue
         seen.add(k); keep.append(r)
@@ -4854,7 +4890,7 @@ def lots_from_receipts(chain, batches):
     for (it, bt), g in r.groupby(["الصنف", "الباتش"], sort=False):
         bt = str(bt).strip()
         ex = pd.to_datetime(g["الصلاحية"], errors="coerce")
-        q = float(pd.to_numeric(g["الكمية"], errors="coerce").fillna(0).sum())
+        q = float(_pn(g["الكمية"], errors="coerce").fillna(0).sum())
         if not bt or ex.isna().all() or q <= 0:
             skipped_bad += 1; continue
         exs = sorted({e.strftime("%Y-%m-%d") for e in ex.dropna()})
@@ -4900,8 +4936,8 @@ def chain_match(df, today=None, expected_days=7, min_shelf_days=90):
                 fl.append(f"متأخر {(t - od.date()).days - expected_days} يوم")
         if len(v) and qv > qr:
             fl.append("فاتورة بدون استلام" if not len(r) else f"فاتورة أكبر من المستلم ({qv - qr:g})")
-        _po = pd.to_numeric(o["سعر الوحدة"], errors="coerce"); _po = _po[_po > 0]
-        _pv = pd.to_numeric(v["سعر الوحدة"], errors="coerce"); _pv = _pv[_pv > 0]
+        _po = _pn(o["سعر الوحدة"], errors="coerce"); _po = _po[_po > 0]
+        _pv = _pn(v["سعر الوحدة"], errors="coerce"); _pv = _pv[_pv > 0]
         if len(_po) and len(_pv):
             _a, _b = float(_po.iloc[-1]), float(_pv.iloc[-1])
             if abs(_b - _a) / _a * 100 >= 0.5:
@@ -4934,8 +4970,8 @@ def days_of_cover(stock, threshold_days=14):
     d = fix_stock_sheet(stock)
     if d.empty or "مبيعات الشهر" not in d.columns:
         return pd.DataFrame(columns=cols), int(len(d))
-    sales = pd.to_numeric(d["مبيعات الشهر"], errors="coerce")
-    oh = pd.to_numeric(d["الكمية"], errors="coerce").fillna(0)
+    sales = _pn(d["مبيعات الشهر"], errors="coerce")
+    oh = _pn(d["الكمية"], errors="coerce").fillna(0)
     ok = sales.notna() & (sales > 0)
     out = pd.DataFrame({"الصنف": stock_display_names(d), "الشركة": d["الشركة"], "الكمية الحالية": oh,
                         "مبيعات الشهر": sales, "أيام التغطية": (oh / (sales / 30.0)).round(1)})[ok]
@@ -4970,7 +5006,7 @@ def fefo_plan(batches, item, qty, today=None, min_shelf_days=90, holds=None):
     if g.empty:
         return pd.DataFrame(columns=cols), float(qty or 0), ["الصنف مالوش تشغيلات مسجلة"]
     g["_e"] = pd.to_datetime(g["تاريخ انتهاء الصلاحية"], errors="coerce")
-    g["_q"] = pd.to_numeric(g["الكمية"], errors="coerce").fillna(0)
+    g["_q"] = _pn(g["الكمية"], errors="coerce").fillna(0)
     unk = g[g["_e"].isna()]
     if len(unk): notes.append(f"{len(unk)} تشغيلة من غير صلاحية: ما اتحسبتش")
     exp = g[g["_e"].notna() & (g["_e"].dt.date < t)]
@@ -5026,8 +5062,8 @@ def reorder_point_plan(stock, chain=None, lead_days=7, safety_days=7):
     d = fix_stock_sheet(stock)
     if d.empty or "مبيعات الشهر" not in d.columns:
         return pd.DataFrame(columns=cols), int(len(d))
-    sales = pd.to_numeric(d["مبيعات الشهر"], errors="coerce")
-    oh = pd.to_numeric(d["الكمية"], errors="coerce").fillna(0)
+    sales = _pn(d["مبيعات الشهر"], errors="coerce")
+    oh = _pn(d["الكمية"], errors="coerce").fillna(0)
     names = stock_display_names(d)
     openq = {}
     ch = fix_chain(chain)
@@ -5507,7 +5543,7 @@ def recall_report(batches, holds, chain=None):
         if not b.empty:
             m = (b["الصنف"].map(_exact_key) == ik) & (b["الباتش"].map(_exact_key) == bk)
             if m.any():
-                qty = float(pd.to_numeric(b[m]["الكمية"], errors="coerce").fillna(0).sum())
+                qty = float(_pn(b[m]["الكمية"], errors="coerce").fillna(0).sum())
         sup = "بيانات ناقصة"
         if not ch.empty and "المورد" in ch.columns:
             m2 = (ch["الصنف"].map(_exact_key) == ik) & (ch["الباتش"].map(_exact_key) == bk) & (ch["المورد"].astype(str) != "")
@@ -5541,7 +5577,7 @@ def fix_sales_hist(df):
             if not m or not (1 <= int(m.group(2)) <= 12): return ""
             return "%s-%02d" % (m.group(1), int(m.group(2)))
         d["الشهر"] = d["الشهر"].map(_m)
-        d["الكمية"] = pd.to_numeric(_tonum(d["الكمية"]), errors="coerce")
+        d["الكمية"] = _pn(_tonum(d["الكمية"]), errors="coerce")
         d = d[(d["الصنف"] != "") & (d["الشهر"] != "") & d["الكمية"].notna() & (d["الكمية"] >= 0)]
         d["_k"] = d["الصنف"].map(_exact_key) + "|" + d["الشهر"]
         return d.drop_duplicates("_k", keep="last").drop(columns="_k").reset_index(drop=True)
@@ -5570,7 +5606,7 @@ def reorder_forecast(salesh, stock=None):
     if stock is not None and len(stock):
         s = fix_stock_sheet(stock)
         if not s.empty:
-            nm = stock_display_names(s); q = pd.to_numeric(s["الكمية"], errors="coerce").fillna(0)
+            nm = stock_display_names(s); q = _pn(s["الكمية"], errors="coerce").fillna(0)
             for i in s.index: stk[_exact_key(nm[i])] = float(q[i])
     rows = []; short = 0
     for it, g in d.groupby("الصنف", sort=False):
@@ -5628,7 +5664,7 @@ def mgmt_brief(stock=None, batches=None, chain=None, holds=None, audit=None, sal
         else:
             dd = pd.to_datetime(b["تاريخ انتهاء الصلاحية"], errors="coerce")
             days = (dd - pd.Timestamp(t)).dt.days
-            q = pd.to_numeric(b["الكمية"], errors="coerce").fillna(0)
+            q = _pn(b["الكمية"], errors="coerce").fillna(0)
             n_exp = int(((days < 0) & (q > 0)).sum())
             n = int(((days >= 0) & (days <= expiry_days) & (q > 0)).sum())
             n_missing = int(dd.isna().sum())
@@ -5649,7 +5685,7 @@ def mgmt_brief(stock=None, batches=None, chain=None, holds=None, audit=None, sal
         if so.empty:
             add("موردين", "بيانات ناقصة", "-", "سجّل طلبات باستلامها في سلسلة الطلب")
         else:
-            bad = so[(pd.to_numeric(so["نسبة التوريد %"], errors="coerce") < 80) | (pd.to_numeric(so["OTIF %"], errors="coerce") < 60)]
+            bad = so[(_pn(so["نسبة التوريد %"], errors="coerce") < 80) | (_pn(so["OTIF %"], errors="coerce") < 60)]
             if len(bad): add("موردين", "استثناء", int(len(bad)), "مورد توريده أقل من 80% أو OTIF أقل من 60%: " + "، ".join(bad["المورد"].astype(str).head(3)), "%d مورد" % len(so))
     except Exception:
         pass
@@ -5698,7 +5734,7 @@ def offline_snapshot_html(stock=None, batches=None, chain=None, holds=None, audi
         if not b.empty:
             dd = pd.to_datetime(b["تاريخ انتهاء الصلاحية"], errors="coerce")
             b = b.assign(**{"أيام متبقية": (dd - pd.Timestamp(t)).dt.days})
-            ex = b[(b["أيام متبقية"] <= 90) & (pd.to_numeric(b["الكمية"], errors="coerce").fillna(0) > 0)].sort_values("أيام متبقية")
+            ex = b[(b["أيام متبقية"] <= 90) & (_pn(b["الكمية"], errors="coerce").fillna(0) > 0)].sort_values("أيام متبقية")
     except Exception:
         pass
     try: rr = recall_report(batches, holds, chain)
