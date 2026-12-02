@@ -212,7 +212,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 143 - إصلاح زرار الاسترجاع السحابي"
+_VB_TXT = "✨ نسخة 144 - حالة الطلب وتعديل سطر الطلب"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -973,6 +973,10 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("144", "حالة الطلب وتعديل سطر الطلب", [
+        "في «سلسلة الطلب»: الطلب اللي لسه ما اتستلمش منه حاجة بقى مكتوب «لسه مستني الاستلام» بدل «تمام».",
+        "لو سجّلت نفس الطلب ونفس الصنف تاني بكمية مختلفة، السطر بيتعدّل بدل ما يتضاف سطر تاني ويتجمع (تقدير).",
+    ]),
     ("143", "إصلاح زرار الاسترجاع السحابي", [
         "لو دوست «احفظ نسخة دلوقتي» والشاشة فاضية وفيه نسخة محفوظة، بتظهر رسالة المنع وزرار «استرجع آخر نسخة» بيفضل ظاهر تحتها في نفس اللحظة (كان بيستخبى لحد ما الصفحة تتحدّث).",
     ]),
@@ -3775,4 +3779,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 143 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 144 · Streamlit {st.__version__}")

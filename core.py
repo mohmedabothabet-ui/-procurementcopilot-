@@ -4784,6 +4784,14 @@ def chain_add(df, rows):
     for _, r in new.iterrows():
         k = key(r)
         if k in seen: continue
+        if r["نوع"] == "طلب":
+            # same PO + item order line re-entered with a new qty: edit that line, do not add a second one (v144, تقدير)
+            _m = (base["نوع"] == "طلب") & (base["رقم الطلب"] == r["رقم الطلب"]) & (base["الصنف"] == r["الصنف"])
+            if _m.any():
+                base = base.copy(); base.loc[_m, "الكمية"] = r["الكمية"]
+                if "سعر الوحدة" in base.columns and float(pd.to_numeric(pd.Series([r.get("سعر الوحدة", 0)]), errors="coerce").fillna(0).iloc[0]) > 0:
+                    base.loc[_m, "سعر الوحدة"] = r["سعر الوحدة"]
+                seen.add(k); continue
         seen.add(k); keep.append(r)
     added = len(keep)
     out = pd.concat([base, pd.DataFrame(keep)], ignore_index=True) if keep else base
@@ -4841,6 +4849,7 @@ def chain_match(df, today=None, expected_days=7, min_shelf_days=90):
             fl.append("استلام بدون طلب" if len(r) else "فاتورة بدون طلب")
         else:
             if len(r) and qr < qo: fl.append(f"استلام جزئي (ناقص {qo - qr:g})")
+            if not len(r) and not len(v): fl.append(f"لسه مستني الاستلام ({qo:g})")
             if qr > qo: fl.append(f"استلام زيادة ({qr - qo:g})")
             if not len(r) and len(v): pass
             od = pd.to_datetime(o["التاريخ"].iloc[0], errors="coerce")
