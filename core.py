@@ -388,7 +388,13 @@ def parse_excel(f, supplier):
     ci, cp = m["item"], m["price"]
     g = guess_columns(list(df.columns), ["discount", "min_qty", "expiry", "batch", "bonus"])
     cd, cm, ce, cb = g.get("discount"), g.get("min_qty"), g.get("expiry"), g.get("batch")
-    if cd is None:
+    # v150: a column named "السعر بعد الخصم" / "صافي السعر" holds the NET PRICE, not a discount.
+    # Keep it out of the discount slot and turn it into a discount % against the list price.
+    _net_re = re.compile(r"بعد\s*(ال)?خصم|صافي|الصافي|\bnet\b", re.I)
+    cnet = next((c for c in df.columns if c != cp and c != ci and _net_re.search(norm(str(c)))
+                 and "%" not in str(c) and "نسبة" not in str(c)), None)
+    if cnet is not None and cd == cnet: cd = None
+    if cd is None and cnet is None:
         # Some supplier sheets label the discount column oddly (القائمة / شركات / المرجح /
         # جملة / مندوب). Fail-safe fallback: an unmapped column whose values are all a
         # plausible discount percent (0 < v <= 70) is treated as the discount column.
@@ -404,8 +410,12 @@ def parse_excel(f, supplier):
     for _, r in df.iterrows():
         p = num(r[cp])
         if pd.isna(r[ci]) or p is None: continue
+        _disc = (num(r[cd]) or 0) if cd else 0
+        if cnet is not None and cd is None:
+            _nv = num(r[cnet])
+            _disc = round((1 - _nv / p) * 100, 4) if (_nv and p and 0 < _nv <= p) else 0
         rows.append(dict(item=str(r[ci]).strip(), supplier=supplier, price=p,
-            discount=(num(r[cd]) or 0) if cd else 0, min_qty=(num(r[cm]) or 0) if cm else 0,
+            discount=_disc, min_qty=(num(r[cm]) or 0) if cm else 0,
             expiry=parse_exp(r[ce]) if ce else None,
             batch=(str(r[cb]).strip() if cb and not pd.isna(r[cb]) else ""),
             bonus=(str(r[g["bonus"]]).strip() if g.get("bonus") and not pd.isna(r[g["bonus"]]) else "")))
@@ -4001,7 +4011,7 @@ def user_data_load(url, key, token):
         return None, e
     return r, None
 
-BUILD_ID = "150"
+BUILD_ID = "151"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
