@@ -212,7 +212,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 149 - مساعد الأدمن بالذكاء الاصطناعي"
+_VB_TXT = "✨ نسخة 150 - مرتجعات بحقول عادية"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -973,6 +973,10 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("150", "مرتجعات بحقول عادية", [
+        "↩️ في المرتجعات: نموذج بحقول عادية لتسجيل مرتجع أو ناقص (أسهل على الموبايل)، ونموذج لتغيير حالة أي سطر (مسودة، اتبعت، اتسوّى) من غير ما تعدّل في الجدول.",
+        "🔧 تصحيح داخلي: رقم النسخة الداخلي بقى مطابق للشارة.",
+    ]),
     ("149", "مساعد الأدمن بالذكاء الاصطناعي", [
         "🧠 في لوحة الأدمن: مفتاح «تحليل بالذكاء الاصطناعي» بيبعت لـ Groq ملخص أرقام مجمّعة بس ويرجع بتحليل وأولويات ومسودات عامة.",
         "🔒 مفيش أسماء حسابات ولا ملفات ولا طلبات فردية، والعدّادات الأقل من 10 متخفية، والسؤال بيتنضّف من إيميلات وأرقام تليفون. لو العينة أقل من 10 مفيش إرسال خالص.",
@@ -2361,6 +2365,40 @@ if _page == "stock":
                                          "النوع": "مرتجع", "السبب": "قرب الانتهاء", "الحالة": "مسودة"})
                     _base = st.session_state.get("mydata_returns")
                     st.session_state["mydata_returns"] = fix_returns_sheet(pd.concat([_base, _new], ignore_index=True))
+                    st.rerun()
+        with st.expander("➕ سجّل مرتجع أو ناقص بحقول عادية (أسهل على الموبايل)", expanded=False):
+            with st.form("ret_add_form", clear_on_submit=True):
+                _ra_it = st.text_input("الصنف", key="ret_add_item")
+                _ra_sp = st.text_input("المورد (اختياري)", key="ret_add_sup")
+                _ra_q = st.number_input("الكمية", min_value=0.0, value=0.0, step=1.0, key="ret_add_qty")
+                _ra_ty = st.selectbox("النوع", ["مرتجع", "ناقص"], key="ret_add_type")
+                _ra_rs = st.text_input("السبب (اختياري)", key="ret_add_reason")
+                _ra_go = st.form_submit_button("ضيف للمرتجعات")
+            if _ra_go:
+                if not (_ra_it or "").strip():
+                    st.error("اكتب اسم الصنف.")
+                elif float(_ra_q) <= 0:
+                    st.error("اكتب كمية أكبر من صفر.")
+                else:
+                    _ra_new = pd.DataFrame([{"التاريخ": pd.Timestamp.now().strftime("%Y-%m-%d"), "الصنف": _ra_it.strip(),
+                                             "المورد": (_ra_sp or "").strip(), "الكمية": float(_ra_q), "النوع": _ra_ty,
+                                             "السبب": (_ra_rs or "").strip(), "الحالة": "مسودة"}])
+                    _ra_base = st.session_state.get("mydata_returns")
+                    st.session_state["mydata_returns"] = fix_returns_sheet(
+                        pd.concat([_ra_base, _ra_new], ignore_index=True) if _ra_base is not None and len(_ra_base) else _ra_new)
+                    st.success("اتضاف كمسودة. غيّر حالته من تحت لو اتبعت أو اتسوّى.")
+                    st.rerun()
+            _ra_cur = st.session_state.get("mydata_returns")
+            if _ra_cur is not None and len(_ra_cur):
+                with st.form("ret_status_form"):
+                    _ra_pick = st.selectbox("غيّر حالة سطر", list(range(len(_ra_cur))),
+                        format_func=lambda i: f"{i + 1}. {_ra_cur.iloc[i]['الصنف']} ({_ra_cur.iloc[i]['النوع']}، {_ra_cur.iloc[i]['الحالة']})", key="ret_pick_row")
+                    _ra_st = st.selectbox("الحالة الجديدة", ["مسودة", "اتبعت", "اتسوّى"], key="ret_pick_status")
+                    _ra_go2 = st.form_submit_button("حدّث الحالة")
+                if _ra_go2:
+                    _ra_up = _ra_cur.copy()
+                    _ra_up.loc[_ra_up.index[int(_ra_pick)], "الحالة"] = _ra_st
+                    st.session_state["mydata_returns"] = fix_returns_sheet(_ra_up)
                     st.rerun()
         _ret = st.session_state.get("mydata_returns")
         _ret = _ret if _ret is not None else pd.DataFrame(columns=RETURNS_SHEET_COLS)
@@ -3899,4 +3937,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 149 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 150 · Streamlit {st.__version__}")
