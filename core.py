@@ -585,9 +585,14 @@ def compare(offers, stock, cover_days=45, min_months=6, today=None, manual=None)
             cand |= _tok_idx.get(_t, set())
         return list(cand) if cand else list(base)
     out, unmatched = [], []
+    _kmap = {_key(x): x for x in st}
+    _kl = list(_kmap)
+    _memo = {}
     for o in offers:
         if o["item"] in manual and manual[o["item"]] in st:
             k = [manual[o["item"]]]
+        elif o["item"] in _memo:
+            k = list(_memo[o["item"]])
         else:
             c, s = canon(o["item"]), strength(o["item"])
             _cur[0] = o["item"]
@@ -601,10 +606,11 @@ def compare(offers, stock, cover_days=45, min_months=6, today=None, manual=None)
             if not hit:
                 # last resort: same-language fuzzy on stripped keys (no numbers,
                 # no forms) so a shared strength like "400" cannot fake a match
-                kmap = {_key(x): x for x in st}
-                m2 = difflib.get_close_matches(_key(o["item"]), list(kmap), n=1, cutoff=0.7)
+                kmap = _kmap
+                m2 = difflib.get_close_matches(_key(o["item"]), _kl, n=1, cutoff=0.7)
                 if m2 and approx_ok(o["item"], kmap[m2[0]]): hit = kmap[m2[0]]
             k = [hit] if hit else []
+            _memo[o["item"]] = tuple(k)
         if not k: unmatched.append(o); continue
         o = dict(o, item=k[0], orig_item=o["item"]); o["net"] = round(o["price"] * (1 - o["discount"] / 100), 2)
         _bn = parse_bonus(o.get("bonus"))
@@ -6098,3 +6104,154 @@ def split_order_messages(lines, buyer=""):
     df = lines.rename(columns={"المورد": "أرخص مورد", "الكمية": "الكمية المقترحة"})
     df = df.assign(**{"حد أدنى عند الأرخص": 0})
     return build_order_messages(df, buyer)
+
+
+# ---------- v148: لصق عرض مورد من إكسيل ----------
+def parse_pasted_offer(text, supplier):
+    """Rows (same shape as parse_excel) from a block copied out of Excel (tab separated,
+    first line is the header). Reuses parse_excel so column guessing stays identical.
+    Returns [] when the paste has no header + data rows. Never raises."""
+    try:
+        import io as _io
+        lines = [l for l in str(text or "").replace("\r", "").split("\n") if l.strip()]
+        if len(lines) < 2:
+            return []
+        sep = "\t" if "\t" in lines[0] else (";" if ";" in lines[0] else ",")
+        df = pd.read_csv(_io.StringIO("\n".join(lines)), sep=sep, dtype=str, keep_default_na=False, engine="python", on_bad_lines="skip")
+        if df.shape[1] < 2 or df.empty:
+            return []
+        bio = _io.BytesIO()
+        df.to_excel(bio, index=False)
+        bio.seek(0)
+        bio.name = "pasted.xlsx"
+        return parse_excel(bio, supplier)
+    except Exception:
+        return []
+
+
+# ---------- v149: مساعد الأدمن بالذكاء الاصطناعي (أرقام مجمّعة فقط) ----------
+_PII_RE = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+|@\w+|\+?\d[\d\s-]{6,}\d|https?://\S+")
+
+def admin_ai_context(ins):
+    """نص مجمّع للإرسال للنموذج: أرقام مجمّعة بس، العدّادات الصغيرة متخفية بنفس admin_k.
+    مفيش أسماء حسابات ولا طلبات فردية. يرجع None لو العينة أقل من K."""
+    if not ins or ins.get("insufficient"):
+        return None
+    c = ins.get("counts") or {}
+    L = [f"التاريخ: {ins['today']}",
+         f"إجمالي الحسابات: {ins['total']} | شغال: {ins['active']} | مدفوع: {ins['paid']} ({ins['paid_share']}%)",
+         f"جديد آخر 7 أيام: {admin_k(ins['new7'])} | آخر 30 يوم: {admin_k(ins['new30'])}",
+         f"تسجيلات آخر 4 أسابيع (الأقدم للأحدث): {[admin_k(x) for x in ins['weekly_signups']]}",
+         f"خمول 14 يوم+: {admin_k(c.get('dormant', 0))} | ما دخلوش: {admin_k(c.get('never', 0))} | ينتهوا خلال 7 أيام: {admin_k(c.get('expiring7', 0))} | منتهي ومفعّل: {admin_k(c.get('expired_enabled', 0))} | طلبات إعادة تعيين: {admin_k(c.get('resets', 0))}"]
+    for sev, txt, act in ins.get("alerts", []):
+        L.append(f"تنبيه [{sev}]: {txt}")
+    return "\n".join(L)
+
+_ADMIN_AI_SYS = ("إنت مساعد أدمن لمنتج برمجي (مساعد صيدلي) بتتكلم مصري، مختصر وعملي. "
+                 "هتاخد ملخص أرقام مجمّعة عن الحسابات وسؤال من الأدمن. اعتمد على الأرقام دي بس. "
+                 "ماتخترعش أرقام ولا أسماء ولا أسعار سوق. لو الإجابة محتاجة بيانات مش موجودة قول كده. "
+                 "قدّم تحليل وأولويات وأفكار ومسودات رسائل عامة بقوالب ({الاسم}). "
+                 "إنت ماتنفذش أي حاجة: ماتغيّرش باقات ولا تبعت رسائل ولا تعطّل حسابات، الأدمن هو اللي ينفّذ. "
+                 "فرّق بين رقم مقاس (من البيانات) وتقدير (رأيك).")
+
+def admin_ai_ask(ins, question, api_key, model=GROQ_MODEL, history=None):
+    """يرجع (True, رد) أو (False, سبب). fail-closed: عينة صغيرة = مفيش إرسال لأي حاجة.
+    السؤال بيتنضّف من إيميلات وأرقام تليفون ولينكات و@ قبل الإرسال."""
+    q = (question or "").strip()
+    if not q:
+        return False, "اكتب سؤالك الأول."
+    ctx = admin_ai_context(ins)
+    if ctx is None:
+        return False, ADMIN_INSUFFICIENT
+    if not (api_key or "").strip():
+        return False, "مفتاح الذكاء الاصطناعي مش متظبط."
+    q = _PII_RE.sub("[محذوف]", q)[:600]
+    msgs = [{"role": "system", "content": _ADMIN_AI_SYS},
+            {"role": "user", "content": "الأرقام المجمّعة:\n" + ctx + "\n\nسؤال الأدمن: " + q}]
+    try:
+        r = _req.post(GROQ_URL, headers={"Authorization": "Bearer " + api_key.strip(), "Content-Type": "application/json"},
+                      json={"model": model, "temperature": 0.3, "max_tokens": 800, "messages": msgs}, timeout=30)
+        if r.status_code == 401: return False, "المفتاح مرفوض."
+        if r.status_code == 429: return False, "الحد المجاني وصل لأقصاه دلوقتي."
+        if r.status_code != 200: return False, f"الخدمة ردت بخطأ ({r.status_code})."
+        txt = (((r.json().get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip()
+        return (True, txt) if txt else (False, "مفيش رد واضح.")
+    except _req.Timeout:
+        return False, "الرد اتأخر."
+    except Exception:
+        return False, "مش قادر أوصل للخدمة دلوقتي."
+
+
+# ---------- v149: مساعد الأدمن بخطوات متعددة (أدوات قراءة مجمّعة فقط) ----------
+def _admin_tool_defs():
+    def fn(name, desc):
+        return {"type": "function", "function": {"name": name, "description": desc,
+                "parameters": {"type": "object", "properties": {}, "required": []}}}
+    return [fn("get_summary", "ملخص أرقام الحسابات المجمّعة (إجمالي، شغال، مدفوع، جديد)"),
+            fn("get_alerts", "تنبيهات الأدمن المجمّعة"),
+            fn("get_growth", "تسجيلات آخر 4 أسابيع وتقدير النمو"),
+            fn("get_churn", "الخمول والانتهاء والحسابات اللي ما دخلتش"),
+            fn("get_funnel", "قمع: سجّل، دخل، نشط آخر 7 أيام، مدفوع"),
+            fn("get_week_plan", "خطة الأسبوع المقترحة بالقواعد"),
+            fn("get_anomalies", "شذوذ في الأرقام المجمّعة"),
+            fn("get_drafts", "قوالب رسائل عامة (مسودات، مش بتتبعت)")]
+
+def _admin_run_tool(name, ins, store, today):
+    """أدوات قراءة بس. كل مخرجاتها مجمّعة ومتخفّي فيها العدّادات الصغيرة. مفيش أداة بتغيّر أو بتبعت."""
+    try:
+        if name == "get_summary": return admin_ai_context(ins) or ADMIN_INSUFFICIENT
+        if name == "get_alerts": return "\n".join(f"[{s}] {t}" for s, t, a in ins.get("alerts", [])) or "مفيش تنبيهات."
+        if name == "get_growth": return f"{[admin_k(x) for x in ins['weekly_signups']]} | {ins['forecast_label']}"
+        if name == "get_churn":
+            c = ins["counts"]
+            return (f"غايب 14+: {admin_k(c['dormant'])} | ما دخلوش: {admin_k(c['never'])} | بينتهوا خلال 7: {admin_k(c['expiring7'])} "
+                    f"| منتهي ومفعّل: {admin_k(c['expired_enabled'])} من {ins['active']} شغال")
+        if name == "get_funnel":
+            f = admin_funnel(store, today)
+            return "\n".join(f"{r['الخطوة']}: {r['العدد']} من {r['من']}" for r in f["rows"]) + "\n" + f["caveat"]
+        if name == "get_week_plan":
+            return "\n".join(f"{p['أولوية']}. {p['الإجراء']} ({p['السبب']})" for p in admin_week_plan(store, today))
+        if name == "get_anomalies": return "\n".join(admin_anomalies(store, today))
+        if name == "get_drafts": return "\n".join(f"{k}: {v}" for k, v in ins.get("drafts", {}).items())
+    except Exception:
+        return "الأداة مش متاحة دلوقتي."
+    return "أداة غير معروفة."
+
+_ADMIN_AGENT_SYS = ("إنت مساعد أدمن لمنتج برمجي (مساعد صيدلي) بتتكلم مصري، مختصر وعملي. عندك أدوات قراءة بس لأرقام مجمّعة. "
+                    "نادي على الأدوات اللي محتاجها (أكتر من خطوة لو لزم) قبل ما تجاوب، واعتمد على نتايجها بس. "
+                    "ماتخترعش أرقام ولا أسماء ولا أسعار سوق. مفيش عندك أي أداة تنفّذ: ماتدّعيش إنك غيّرت أو بعتّ حاجة، "
+                    "الأدمن هو اللي ينفّذ. فرّق بين رقم مقاس (من الأدوات) وتقدير (رأيك). اختم بأولويات قصيرة لو مناسب.")
+
+def admin_agent_ask(ins, store, question, api_key, today=None, model=GROQ_MODEL, max_steps=4):
+    """حلقة أدوات متعددة الخطوات. يرجع (True, رد, [أسماء الأدوات المستخدمة]) أو (False, سبب, [])."""
+    q = (question or "").strip()
+    if not q: return False, "اكتب سؤالك الأول.", []
+    if admin_ai_context(ins) is None: return False, ADMIN_INSUFFICIENT, []
+    if not (api_key or "").strip(): return False, "مفتاح الذكاء الاصطناعي مش متظبط.", []
+    q = _PII_RE.sub("[محذوف]", q)[:600]
+    msgs = [{"role": "system", "content": _ADMIN_AGENT_SYS}, {"role": "user", "content": q}]
+    used = []
+    try:
+        for step in range(max_steps + 1):
+            body = {"model": model, "temperature": 0.2, "max_tokens": 900, "messages": msgs}
+            if step < max_steps:
+                body["tools"] = _admin_tool_defs(); body["tool_choice"] = "auto"
+            r = _req.post(GROQ_URL, headers={"Authorization": "Bearer " + api_key.strip(), "Content-Type": "application/json"}, json=body, timeout=30)
+            if r.status_code == 401: return False, "المفتاح مرفوض.", used
+            if r.status_code == 429: return False, "الحد المجاني وصل لأقصاه دلوقتي.", used
+            if r.status_code != 200: return False, f"الخدمة ردت بخطأ ({r.status_code}).", used
+            m = (r.json().get("choices") or [{}])[0].get("message") or {}
+            calls = m.get("tool_calls") or []
+            if not calls:
+                txt = (m.get("content") or "").strip()
+                return (True, txt, used) if txt else (False, "مفيش رد واضح.", used)
+            msgs.append({"role": "assistant", "content": m.get("content") or "", "tool_calls": calls})
+            for c in calls[:4]:
+                nm = ((c.get("function") or {}).get("name") or "")
+                used.append(nm)
+                msgs.append({"role": "tool", "tool_call_id": c.get("id", ""), "content": _admin_run_tool(nm, ins, store, today)})
+        return False, "المساعد ما خلّصش في الخطوات المسموحة.", used
+    except _req.Timeout:
+        return False, "الرد اتأخر.", used
+    except Exception:
+        return False, "مش قادر أوصل للخدمة دلوقتي.", used
