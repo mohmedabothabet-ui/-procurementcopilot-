@@ -212,7 +212,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 147 - مسودة توزيع الطلبية على الموردين"
+_VB_TXT = "✨ نسخة 149 - مساعد الأدمن بالذكاء الاصطناعي"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -973,6 +973,17 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("149", "مساعد الأدمن بالذكاء الاصطناعي", [
+        "🧠 في لوحة الأدمن: مفتاح «تحليل بالذكاء الاصطناعي» بيبعت لـ Groq ملخص أرقام مجمّعة بس ويرجع بتحليل وأولويات ومسودات عامة.",
+        "🔒 مفيش أسماء حسابات ولا ملفات ولا طلبات فردية، والعدّادات الأقل من 10 متخفية، والسؤال بيتنضّف من إيميلات وأرقام تليفون. لو العينة أقل من 10 مفيش إرسال خالص.",
+        "📥 استلام سريع: نموذج بحقول عادية لإضافة صنف مستلم (أسهل على الموبايل) جنب الجدول.",
+        "⛔ المساعد مش بينفّذ حاجة: مفيش تغيير باقات ولا إرسال ولا تعطيل حسابات، وده بإيدك. لو الخدمة وقفت بيرجع لمساعد القواعد.",
+    ]),
+    ("148", "لصق العروض من إكسيل وفلتر الساعات", [
+        "📋 في العروض والمقارنة: الصق عرض مورد منسوخ من إكسيل (السطر الأول عناوين الأعمدة) من غير ما تحفظ ملف، مع اسم المورد.",
+        "⏱️ فلتر «عروض آخر X ساعة»: يقارن بالعروض اللي اترفعت أو اتلصقت في الفترة دي بس (صفر = الكل).",
+        "📥 استلام سريع: الخانات الفاضية بقت فاضية بدل ما تظهر كلمة None، والكميات الفاضية صفر.",
+    ]),
     ("147", "مسودة توزيع الطلبية على الموردين", [
         "🧩 في العروض والمقارنة: توزيع الطلبية المقترحة على أكتر من مورد، مع حد أدنى للطلبية لكل مورد وأيام الآجل. مورد تحت حده الأدنى بيتنقل لأرخص بديل لو كل أصنافه ليها بديل، وإلا بيفضل مع علامة.",
         "مسودة بس: مفيش إرسال ولا تواصل مع أي مورد. الآجل بيتحسب في السعر بس لو كتبت نسبة التمويل الشهرية بنفسك.",
@@ -2395,7 +2406,9 @@ if _page == "offers":
                 except Exception as _e:
                     _rows = []
                     st.error(f"ملف {f.name} ما اتقرياش: {_e}")
-                _packed.append({"key": f.name, "guess": guess, "rows": _rows})
+                _packed.append({"key": f.name, "guess": guess, "rows": _rows, "at": __import__("time").time()})
+            _keep_p = [x for x in (st.session_state.get("offers_packed") or []) if str(x.get("key", "")).startswith("لصق:")]
+            _packed = _packed + _keep_p
             st.session_state["offers_packed"] = _packed
             import datetime as _dt
             _today = _dt.date.today().strftime("%Y/%m/%d")
@@ -2424,7 +2437,30 @@ if _page == "offers":
             if _dp:
                 st.session_state["offers_packed"] = _dp
                 st.rerun()
+    with st.expander("📋 الصق عرض مورد من إكسيل (من غير ملف)"):
+        st.caption("انسخ الجدول من إكسيل بالعناوين (صنف وسعر وخصم لو موجود) والصقه هنا، واكتب اسم المورد.")
+        _pn = st.text_input("اسم المورد", key="paste_offer_sup")
+        _pt = st.text_area("الصق هنا", height=140, key="paste_offer_txt")
+        if st.button("➕ ضيف العرض الملصوق", key="paste_offer_go", use_container_width=True):
+            _pnm = (_pn or "").strip()
+            _prow = parse_pasted_offer(_pt, _pnm or "مورد ملصوق")
+            if not _pnm:
+                st.error("اكتب اسم المورد الأول.")
+            elif not _prow:
+                st.error("ما قدرتش أقرا عرض من اللي اتلصق. لازم سطر عناوين وبعده أصناف، وفيه عمودين على الأقل: صنف وسعر.")
+            else:
+                _cur_p = [x for x in (st.session_state.get("offers_packed") or []) if x.get("key") != "لصق: " + _pnm]
+                _cur_p.append({"key": "لصق: " + _pnm, "guess": _pnm, "rows": _prow, "at": __import__("time").time()})
+                st.session_state["offers_packed"] = _cur_p
+                st.success(f"اتضاف عرض «{_pnm}»: {len(_prow)} صنف.")
+    _hrs = st.number_input("⏱️ عروض آخر كام ساعة؟ (صفر = كل العروض)", min_value=0, value=0, step=1, key="offers_hours")
     _packed = st.session_state.get("offers_packed")
+    if _packed and _hrs:
+        _cut = __import__("time").time() - _hrs * 3600
+        _kept = [x for x in _packed if x.get("at") is None or x["at"] >= _cut]
+        if len(_kept) < len(_packed):
+            st.caption(f"اتستبعد {len(_packed) - len(_kept)} عرض أقدم من {int(_hrs)} ساعة.")
+        _packed = _kept
     if _packed:
         for _nt in st.session_state.get("offer_history_notes", []):
             st.caption("📜 " + _nt)
@@ -2908,13 +2944,30 @@ if _page == "receive":
                     st.rerun()
             if st.session_state.get("_recv_order"):
                 st.caption(f"الجدول متعبّي من «{st.session_state['_recv_order']}». اكتب الكمية المستلمة فعلًا وبعدين سجّل. الطلب بيتعلّم «استلمت» لما كل صنف فيه يتسجل له استلام.")
+    with st.expander("➕ ضيف صنف مستلم بحقول عادية (أسهل على الموبايل)", expanded=False):
+        with st.form("recv_add_form", clear_on_submit=True):
+            _qa_it = st.text_input("اسم الصنف", key="recv_add_item")
+            _qa_sp = st.text_input("المورد (اختياري)", key="recv_add_sup")
+            _qa_q = st.number_input("الكمية المستلمة", min_value=0.0, value=0.0, step=1.0, key="recv_add_qty")
+            _qa_b = st.number_input("البونص المستلم", min_value=0.0, value=0.0, step=1.0, key="recv_add_bonus")
+            _qa_go = st.form_submit_button("ضيف للجدول")
+        if _qa_go:
+            if not (_qa_it or "").strip():
+                st.error("اكتب اسم الصنف.")
+            else:
+                _cur_seed = st.session_state["recv_seed"]
+                _row_new = pd.DataFrame([{"الصنف": _qa_it.strip(), "المورد": (_qa_sp or "").strip(), "كمية الطلب": 0.0,
+                                          "الكمية المستلمة": float(_qa_q), "البونص المستلم": float(_qa_b)}])
+                st.session_state["recv_seed"] = pd.concat([_cur_seed, _row_new], ignore_index=True) if len(_cur_seed) else _row_new
+                st.session_state["_recv_n"] = st.session_state.get("_recv_n", 0) + 1
+                st.rerun()
     _ed_r = st.data_editor(st.session_state["recv_seed"], num_rows="dynamic", use_container_width=True,
         key=f"recv_editor_{st.session_state.get('_recv_n', 0)}",
-        column_config={"الصنف": st.column_config.TextColumn("الصنف", required=True),
-                       "المورد": st.column_config.TextColumn("المورد"),
-                       "كمية الطلب": st.column_config.NumberColumn("كمية الطلب", min_value=0),
-                       "الكمية المستلمة": st.column_config.NumberColumn("الكمية المستلمة", min_value=0),
-                       "البونص المستلم": st.column_config.NumberColumn("البونص المستلم", min_value=0)})
+        column_config={"الصنف": st.column_config.TextColumn("الصنف", required=True, default=""),
+                       "المورد": st.column_config.TextColumn("المورد", default=""),
+                       "كمية الطلب": st.column_config.NumberColumn("كمية الطلب", min_value=0, default=0),
+                       "الكمية المستلمة": st.column_config.NumberColumn("الكمية المستلمة", min_value=0, default=0),
+                       "البونص المستلم": st.column_config.NumberColumn("البونص المستلم", min_value=0, default=0)})
     if st.button("📥 سجّل الاستلام", type="primary", use_container_width=True, key="recv_go"):
         _rows_in = []
         for _, _rr in _ed_r.iterrows():
@@ -3780,9 +3833,24 @@ if _page == "accounts":
                     st.code(_v, language=None)
         st.markdown("##### 💬 اسأل المساعد (أرقام مجمّعة بس)")
         _aq = st.text_input("اكتب سؤالك (ملخص، تنبيهات، نمو، باقات، خمول، خطة، شذوذ، صحة، مسودات، أفكار)", key="admin_ai_q")
+        _ai_on = st.toggle("🧠 تحليل بالذكاء الاصطناعي (بيبعت أرقام مجمّعة بس)", key="admin_ai_on")
         if _aq:
-            st.info(admin_ask(_ins, _aq, _ast))
-        st.caption("مساعد قواعد مجاني بيحسب أرقام مجمّعة من سجل الحسابات. مش ذكاء توليدي، ومش بيشوف ملفات حد، ومش بيجاوب عن حساب بعينه.")
+            if _ai_on:
+                _gk_a = (st.secrets.get("GROQ_API_KEY") or "") if hasattr(st, "secrets") else ""
+                _okk, _rep, _used = admin_agent_ask(_ins, _ast, _aq, _gk_a)
+                if not _okk and not _used and "ما خلّصش" not in _rep:
+                    _okk, _rep = admin_ai_ask(_ins, _aq, _gk_a)
+                    _used = []
+                if _okk:
+                    st.success(_rep)
+                    if _used:
+                        st.caption("🔧 الأدوات اللي المساعد نادى عليها (قراءة بس، أرقام مجمّعة): " + "، ".join(dict.fromkeys(_used)))
+                else:
+                    st.warning(_rep + " دي إجابة القواعد:")
+                    st.info(admin_ask(_ins, _aq, _ast))
+            else:
+                st.info(admin_ask(_ins, _aq, _ast))
+        st.caption("وضع القواعد مجاني ومحلي. وضع الذكاء الاصطناعي بيبعت لـ Groq ملخص أرقام مجمّعة بس (العدّادات أقل من 10 متخفية، مفيش أسماء ولا ملفات ولا طلبات حد، والسؤال بيتنضّف من إيميلات وأرقام) وبيشتغل على خطوات: بينادي بنفسه على أدوات قراءة مجمّعة (ملخص، تنبيهات، نمو، خمول، قمع، خطة، شذوذ، مسودات) لحد 4 خطوات وبعدين يرد بتحليل واقتراحات. اللي ذاتي: اختيار الأدوات وترتيب الخطوات والتحليل. اللي مش ذاتي: أي تنفيذ، مفيش تغيير باقات ولا إرسال ولا تعطيل، ده بإيدك.")
     with _tab3:
         st.caption("دخول شغال على نفس قاعدة الحسابات، وطلب إعادة التعيين بيظهر للأدمن في تبويب «المستخدمين» (مفيش إيميل أوتوماتيك لسه).")
         with st.form("acc_login"):
@@ -3831,4 +3899,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 147 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 149 · Streamlit {st.__version__}")
