@@ -1550,7 +1550,11 @@ def fix_returns_sheet(df):
     d["التاريخ"] = _dt.dt.strftime("%Y-%m-%d").fillna(d["التاريخ"].fillna("").astype(str).str.strip())
     d.loc[d["التاريخ"].isin(["nan", "NaT", "None"]), "التاريخ"] = ""
     d["الكمية"] = _pn(d["الكمية"], errors="coerce")
+    _tl = d["النوع"].str.lower()
+    d.loc[_tl.str.contains("ناقص|نواقص|نقص|short", regex=True), "النوع"] = "ناقص"
+    d.loc[_tl.str.contains("مرتجع|ارتجاع|return", regex=True) & (d["النوع"] != "ناقص"), "النوع"] = "مرتجع"
     d.loc[~d["النوع"].isin(["مرتجع", "ناقص"]), "النوع"] = "مرتجع"
+    d.loc[d["الكمية"] <= 0, "الكمية"] = float("nan")
     d.loc[d["الحالة"] == "", "الحالة"] = "مسودة"
     return d[d["الصنف"] != ""].reset_index(drop=True)
 
@@ -4138,7 +4142,7 @@ def user_data_load(url, key, token):
         return None, e
     return r, None
 
-BUILD_ID = "160"
+BUILD_ID = "161"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
