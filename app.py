@@ -62,6 +62,7 @@ div[role="radiogroup"] button,[data-testid="stPills"] button{min-height:42px!imp
 /* ---------- v126: وصول وموبايل ---------- */
 :focus-visible{outline:3px solid #0d7377!important;outline-offset:2px!important}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (max-width:420px){[data-testid="stHorizontalBlock"]{flex-wrap:wrap!important;gap:.4rem!important}[data-testid="stColumn"],[data-testid="column"]{min-width:calc(50% - .4rem)!important;flex:1 1 calc(50% - .4rem)!important}div[role="radiogroup"],[data-testid="stPills"] div{flex-wrap:wrap!important}}
 @media (max-width:640px){html{font-size:17px}.stButton>button,.stDownloadButton>button,div[role="radiogroup"] button,[data-testid="stPills"] button{min-height:48px!important}[data-testid="stDataFrame"]{overflow-x:auto}}
 /* ---------- v46: هوية أقوى وحركة ---------- */
 @keyframes heroShift{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
@@ -283,7 +284,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 161 - المرتجعات والنواقص: النوع بيتفهم صح والكمية الصفر مش بتتسجل"
+_VB_TXT = "✨ نسخة 162 - استلام سريع: خطوة تالية واضحة، وتنقل أوضح على الموبايل"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -1044,6 +1045,10 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("162", "استلام سريع: خطوة تالية واضحة، وتنقل أوضح على الموبايل", [
+        "📥 استلام سريع من غير طلبية: بقى فيه زرارين واضحين (لاقي طلبي / افتح مسودة، وقارن واعتمد طلبية) وسطر بيوضح المسار كله لحد مطابقة الفاتورة.",
+        "📱 على الشاشات الضيقة (حتى 320) الأزرار والأعمدة بتلف لسطر جديد بدل ما تتخبى.",
+    ]),
     ("161", "المرتجعات والنواقص: النوع بيتفهم صح والكمية الصفر مش بتتسجل", [
         "🛠️ لو النوع اتكتب «نواقص» أو «نقص» بقى يتفهم ناقص بدل ما يتحول لمرتجع بالغلط. والكمية صفر أو سالبة بتتفضّى بدل ما تتسجل كرقم.",
     ]),
@@ -3087,7 +3092,14 @@ if _page == "receive":
     if _ag_r:
         st.info(f"فيه طلبية معتمدة من المقارنة ({len(_ag_r)} صنف من {', '.join(st.session_state.get('agreed_suppliers', []))}) — اتعبّت في الجدول. اكتب اللي استلمته فعلًا ودوس «سجّل الاستلام».")
     else:
-        st.caption("مفيش طلبية معتمدة في الجلسة — اكتب اللي وصل في الجدول (علامة + تحت بتضيف سطر).")
+        st.info("مفيش طلبية معتمدة في الجلسة. اختار خطوتك: افتح طلباتك الأول، أو اعتمد طلبية من المقارنة، أو اكتب اللي وصل بإيدك في الجدول تحت (علامة + بتضيف سطر).")
+        _rc1, _rc2 = st.columns(2)
+        def _go_orders():
+            st.session_state["stock_sub"] = "📋 طلباتي"
+            _go("stock")
+        _rc1.button("📋 لاقي طلبي / افتح مسودة", key="recv_open_orders", use_container_width=True, on_click=_go_orders)
+        _rc2.button("💰 قارن واعتمد طلبية", key="recv_open_offers", use_container_width=True, on_click=_go, args=("offers",))
+        st.caption("المسار: العروض والمقارنة ← طلباتي ← استلام سريع ← مطابقة الفاتورة. لو الاستلام مختلف عن الطلب هيظهر تنبيه فرق كمية، وبعده تطابق الفاتورة.")
     if st.session_state.get("_recv_seed_ag") != len(_ag_r):
         _seed = [{"الصنف": x["item"], "المورد": x.get("supplier", ""), "كمية الطلب": float(x.get("min_qty") or 0),
                   "الكمية المستلمة": 0.0, "البونص المستلم": 0.0} for x in _ag_r]
@@ -4070,4 +4082,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 161 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 162 · Streamlit {st.__version__}")
