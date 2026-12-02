@@ -1583,7 +1583,7 @@ def suggested_order(stock, default_min=5, cover_weeks=2.0):
     out = pd.DataFrame({
         "الصنف": stock_display_names(d), "الشركة": d["الشركة"],
         "الكمية الحالية": onhand, "الحد الأدنى": mn,
-        "الكمية المقترحة": sug.round(0),
+        "الكمية المقترحة": (-((-(sug - 1e-9)).apply(lambda v: __import__("math").floor(v) if pd.notna(v) else v))),
         "أساس الكمية": ["حد أدنى من ملفك" if h else (f"مبيعات من ملفك: تغطية {_cw:g} أسبوع (تقدير) ناقص الرصيد" if hs else "مفيش حد أدنى ولا مبيعات: اكتب الكمية بنفسك")
                         for h, hs in zip(has_min, has_sales)],
         "تكلفة الوحدة": cost.round(2),
@@ -4082,7 +4082,7 @@ def user_data_load(url, key, token):
         return None, e
     return r, None
 
-BUILD_ID = "155"
+BUILD_ID = "156"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
