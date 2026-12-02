@@ -4780,7 +4780,7 @@ def chain_add(df, rows):
     new = fix_chain(pd.DataFrame(rows))
     key = lambda x: (x["نوع"], x["رقم الطلب"], x["الصنف"], x["الكمية"], x["الباتش"], x["الصلاحية"], x["التاريخ"], x["العبوة"])
     seen = {key(r) for _, r in base.iterrows()}
-    keep = []
+    keep = []; edited = 0
     for _, r in new.iterrows():
         k = key(r)
         if k in seen: continue
@@ -4791,9 +4791,9 @@ def chain_add(df, rows):
                 base = base.copy(); base.loc[_m, "الكمية"] = r["الكمية"]
                 if "سعر الوحدة" in base.columns and float(pd.to_numeric(pd.Series([r.get("سعر الوحدة", 0)]), errors="coerce").fillna(0).iloc[0]) > 0:
                     base.loc[_m, "سعر الوحدة"] = r["سعر الوحدة"]
-                seen.add(k); continue
+                seen.add(k); edited += 1; continue
         seen.add(k); keep.append(r)
-    added = len(keep)
+    added = len(keep) + edited
     out = pd.concat([base, pd.DataFrame(keep)], ignore_index=True) if keep else base
     return out, added, len(new) - added
 
