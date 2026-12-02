@@ -8,7 +8,7 @@ except Exception:  # v100: reload can fail when another session is mid-reload ("
     import core as _core_mod
 # Streamlit Cloud reuses the process across pushes; reload picks up the deployed core.py every rerun.
 from core import *
-from core import _canon_fast, _pdt
+from core import _canon_fast, _pdt, _pn
 st.set_page_config(page_title="مساعد الصيدلي", page_icon="icon_32.png", layout="wide")
 
 
@@ -212,7 +212,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 152 - مراجعة الأساس: تواريخ، بونص، عبوات"
+_VB_TXT = "✨ نسخة 153 - الشكل الدوائي والأرقام العربية"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -449,8 +449,8 @@ def morning_dashboard():
     try:
         _low = None
         if _ms is not None and not _ms.empty and "الصنف" in _ms.columns and _qty_col(_ms):
-            _q = pd.to_numeric(_ms[_qty_col(_ms)], errors="coerce")
-            _m = pd.to_numeric(_ms.get("مبيعات الشهر"), errors="coerce")
+            _q = _pn(_ms[_qty_col(_ms)], errors="coerce")
+            _m = _pn(_ms.get("مبيعات الشهر"), errors="coerce")
             _low = int(((_m > 0) & (_q / _m * 30 <= 14)).sum())
         _soon = None
         if _bt is not None and not _bt.empty and "تاريخ انتهاء الصلاحية" in _bt.columns:
@@ -548,8 +548,8 @@ def think_ahead(context_item=None, page=None):
                 _hit = _ms[_ms["الصنف"].astype(str).map(_norm_ar).str.contains(_t, na=False)]
                 if not _hit.empty:
                     _r = _hit.iloc[0]
-                    _q = pd.to_numeric(_r.get(_qty_col(_ms)), errors="coerce") if _qty_col(_ms) else None
-                    _m = pd.to_numeric(_r.get("مبيعات الشهر"), errors="coerce")
+                    _q = _pn(_r.get(_qty_col(_ms)), errors="coerce") if _qty_col(_ms) else None
+                    _m = _pn(_r.get("مبيعات الشهر"), errors="coerce")
                     if _q is not None and pd.notna(_q) and pd.notna(_m) and _m > 0 and _q / _m * 30 <= 14:
                         notes.append(f"📉 **{_r['الصنف']}**: مخزونه يكفي حوالي {int(_q/_m*30)} يوم بس — يتحط في الطلب المقترح")
             _bd = expiry_badge(context_item)
@@ -559,7 +559,7 @@ def think_ahead(context_item=None, page=None):
             if _hist is not None and not _hist.empty and "الصنف" in _hist.columns:
                 _hh = _hist[_hist["الصنف"].astype(str).map(_norm_ar).str.contains(_t, na=False)]
                 if not _hh.empty:
-                    _net = pd.to_numeric(_hh.get("الصافي"), errors="coerce")
+                    _net = _pn(_hh.get("الصافي"), errors="coerce")
                     if _net.notna().any():
                         _i = _net.idxmin()
                         _sup = _hh.loc[_i].get("المورد", "")
@@ -576,8 +576,8 @@ def think_ahead(context_item=None, page=None):
         elif page == "home":
             _ms = st.session_state.get("mydata_stock")
             if _ms is not None and not _ms.empty and "الصنف" in _ms.columns and _qty_col(_ms):
-                _q = pd.to_numeric(_ms[_qty_col(_ms)], errors="coerce")
-                _m = pd.to_numeric(_ms.get("مبيعات الشهر"), errors="coerce")
+                _q = _pn(_ms[_qty_col(_ms)], errors="coerce")
+                _m = _pn(_ms.get("مبيعات الشهر"), errors="coerce")
                 _low = int(((_m > 0) & (_q / _m * 30 <= 14)).sum())
                 if _low:
                     notes.append(f"📉 في **{_low}** صنف مخزونهم يكفي أقل من أسبوعين — افتح «المخزون والتنبيه»")
@@ -973,6 +973,11 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("153", "الشكل الدوائي والأرقام العربية", [
+        "🛠️ لقينا إن أرقام عربية (٤، ٣٫٥) مكتوبة كنص في خانات الكمية والمرتجعات والمخزون والمبيعات والاستلام كانت بتتقرا فاضية في أماكن كتير. دلوقتي بتتقرا صح في كل الأماكن دي من نفس الدالة.",
+        "🛠️ أهم إصلاح في المراجعة: التطبيق كان بيربط عرض أقراص بصنف شراب أو كريم أو نقط من نفس الدوا في المخزون (لقينا ده في ملفاتك الحقيقية: 18 ربط غلط من 872 سطر في ملف واحد)، فكان بيحسب الأرخص والكمية على صنف غلط. دلوقتي الشكل الدوائي (قرص/شراب/حقن/كريم/نقط/لبوس/بخاخ) لو معروف على الجانبين ومختلف، مش بيتربط. وفي المخزون صنف الشراب والأقراص من نفس الدوا بقوا سطرين منفصلين مش مجمعين.",
+        "المحدود: اللي بيتقرأ ده الأرقام المكتوبة كنص. خلية فيها حروف مع الرقم (مثلاً «٤ علب») في الجداول دي لسه بتتقرا فاضية ومش بتتخمن.",
+    ]),
     ("152", "مراجعة الأساس: تواريخ، بونص، عبوات", [
         "🛠️ مراجعة شاملة للأساس لقت أخطاء وصلحناها: تاريخ الصلاحية بصيغة شهر/سنة (03/27) كان بيتجاهل فالصنف القريب من الانتهاء مكانش بيتستبعد، وبقى بيتقرا (وكمان Mar-27 وأسماء الشهور).",
         "البونص المكتوب 10/2 أو «10 و 2» كان بيتقرا كخصم 10% غلط، وبقى بيتقرا 10 + 2 مجانًا.",
@@ -1824,8 +1829,8 @@ if _page == "stock":
                                "الكمية": st.column_config.NumberColumn("الكمية المسجلة", disabled=True),
                                "العدّ الفعلي": st.column_config.NumberColumn("العدّ الفعلي", min_value=0)})
             if st.button("🧮 احسب الفروقات", key="count_diff", use_container_width=True):
-                _act = pd.to_numeric(_ed_cnt["العدّ الفعلي"], errors="coerce")
-                _recq = pd.to_numeric(_ed_cnt["الكمية"], errors="coerce").fillna(0)
+                _act = _pn(_ed_cnt["العدّ الفعلي"], errors="coerce")
+                _recq = _pn(_ed_cnt["الكمية"], errors="coerce").fillna(0)
                 _dfr = pd.DataFrame({"الصنف": _ed_cnt["الصنف"], "المسجل": _recq, "الفعلي": _act})
                 _dfr = _dfr[_dfr["الفعلي"].notna()]
                 _dfr["الفرق"] = _dfr["الفعلي"] - _dfr["المسجل"]
@@ -1867,7 +1872,7 @@ if _page == "stock":
                                 st.session_state["md_salt"] = st.session_state.get("md_salt", 0) + 1
                                 st.session_state.pop("suggested_order_df", None)
                                 st.session_state["bc_salt"] = st.session_state.get("bc_salt", 0) + 1
-                                st.success(f"اتسجلت: {_h['الصنف']} بقى رصيده {float(pd.to_numeric(pd.Series([_h['الكمية']]), errors='coerce').fillna(0).iloc[0]) + _bc_qty:g}. حمّل بياناتي.xlsx علشان تحفظها.")
+                                st.success(f"اتسجلت: {_h['الصنف']} بقى رصيده {float(_pn(pd.Series([_h['الكمية']]), errors='coerce').fillna(0).iloc[0]) + _bc_qty:g}. حمّل بياناتي.xlsx علشان تحفظها.")
                                 st.rerun()
                     elif len(_hits) > 1:
                         st.warning("الباركود ده متسجل لأكتر من صنف — راجعهم بنفسك وعدّل من شاشة المخزون، التطبيق مش هيخمن:")
@@ -1947,10 +1952,10 @@ if _page == "stock":
             try:
                 so = suggested_order(_stock_so, _dmin, _cw)
                 if not so.empty:
-                    _ms99 = pd.to_numeric(_stock_so["مبيعات الشهر"], errors="coerce") if "مبيعات الشهر" in _stock_so.columns else pd.Series(dtype=float)
-                    _mn99 = pd.to_numeric(_stock_so["الحد الأدنى"], errors="coerce") if "الحد الأدنى" in _stock_so.columns else pd.Series(dtype=float)
+                    _ms99 = _pn(_stock_so["مبيعات الشهر"], errors="coerce") if "مبيعات الشهر" in _stock_so.columns else pd.Series(dtype=float)
+                    _mn99 = _pn(_stock_so["الحد الأدنى"], errors="coerce") if "الحد الأدنى" in _stock_so.columns else pd.Series(dtype=float)
                     if not (_ms99 > 0).any() and not (_mn99 > 0).any():
-                        _z99 = int((pd.to_numeric(so["الكمية الحالية"], errors="coerce").fillna(0) <= 0).sum())
+                        _z99 = int((_pn(so["الكمية الحالية"], errors="coerce").fillna(0) <= 0).sum())
                         st.warning(f"⚠️ مفيش مبيعات ولا حد أدنى في ملفك، فمفيش كمية مقترحة: {len(so):,} صنف رصيدهم صفر قدامك للمراجعة بس، وخانة الكمية فاضية. مش كلهم محتاجين طلب (ممكن أصناف واقفة). اكتب الكمية بنفسك للأصناف اللي عايزها، أو اكتب الحد الأدنى في «بياناتي» أو ارفع مبيعات الشهر.")
                     if st.session_state.get("mg103_msg"):
                         st.success(st.session_state["mg103_msg"])
@@ -2071,8 +2076,8 @@ if _page == "stock":
                             _qc46 = "الكمية" if "الكمية" in _ms46.columns else ("المخزون / الكمية" if "المخزون / الكمية" in _ms46.columns else None)
                             _mc46 = "مبيعات الشهر" if "مبيعات الشهر" in _ms46.columns else None
                             if _qc46 and _mc46:
-                                _q46 = pd.to_numeric(_ms46[_qc46], errors="coerce")
-                                _m46 = pd.to_numeric(_ms46[_mc46], errors="coerce")
+                                _q46 = _pn(_ms46[_qc46], errors="coerce")
+                                _m46 = _pn(_ms46[_mc46], errors="coerce")
                                 for _nm46, _qq46, _mm46 in zip(_ms46["الصنف"], _q46, _m46):
                                     if pd.notna(_qq46) and pd.notna(_mm46) and _mm46 > 0:
                                         _dl46[_canon_fast(_nm46)] = _qq46 / _mm46 * 30
@@ -3022,10 +3027,10 @@ if _page == "receive":
         for _, _rr in _ed_r.iterrows():
             _it = str(_rr.get("الصنف") or "").strip()
             if not _it: continue
-            _rq = float(pd.to_numeric(_rr.get("الكمية المستلمة"), errors="coerce") or 0)
-            _bq = float(pd.to_numeric(_rr.get("البونص المستلم"), errors="coerce") or 0)
+            _rq = float(_pn(_rr.get("الكمية المستلمة"), errors="coerce") or 0)
+            _bq = float(_pn(_rr.get("البونص المستلم"), errors="coerce") or 0)
             if _rq <= 0 and _bq <= 0: continue
-            _oq = float(pd.to_numeric(_rr.get("كمية الطلب"), errors="coerce") or 0)
+            _oq = float(_pn(_rr.get("كمية الطلب"), errors="coerce") or 0)
             _rows_in.append({"الصنف": _it, "المورد": str(_rr.get("المورد") or "").strip(),
                              "كمية الطلب": _oq, "الكمية المستلمة": _rq, "البونص المستلم": _bq})
         if not _rows_in:
@@ -3617,7 +3622,7 @@ if _page == "search":
                 _rows.append(r)
             _eqd = pd.DataFrame(_rows)
             if "سعر الجمهور" in _eqd.columns:
-                _eqd["_s"] = pd.to_numeric(_eqd["سعر الجمهور"], errors="coerce")
+                _eqd["_s"] = _pn(_eqd["سعر الجمهور"], errors="coerce")
                 _eqd = _eqd.sort_values("_s", na_position="last").drop(columns="_s")
             st.dataframe(_eqd, use_container_width=True, hide_index=True)
             st.caption("الأرخص بالسعر الرسمي في أول الجدول. عرض المثائل معلومة سعرية فقط، مش توصية بتغيير العلاج.")
@@ -3948,4 +3953,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 152 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 153 · Streamlit {st.__version__}")
