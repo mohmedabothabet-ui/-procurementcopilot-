@@ -212,7 +212,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 145 - تعديل سطر الطلب بيتطبق فعلا"
+_VB_TXT = "✨ نسخة 146 - دليل بداية حسب نوع نشاطك"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -973,6 +973,10 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("146", "دليل بداية حسب نوع نشاطك", [
+        "🏪 في الرئيسية: اختار نوع نشاطك (صيدلية، موزع، مصنع، محل صغير) يظهرلك ترتيب الشاشات الأنسب ليك وأزرار تفتحها بضغطة. الاختيار بيتحفظ مع إعداداتك.",
+        "تنبيه: ده دليل بداية فقط. نفس الأدوات متاحة للكل، ومفيش شاشات منفصلة لكل نشاط لسه.",
+    ]),
     ("145", "تعديل سطر الطلب بيتطبق فعلا", [
         "تعديل كمية نفس الطلب والصنف في «سلسلة الطلب» بقى بيتحفظ فعلا ويظهر «اتسجل» بدل رسالة «متسجل قبل كده».",
     ]),
@@ -1390,6 +1394,24 @@ if _page == "home":
     _c2.button("📦 افتح المخزون", key="kpi_stock", use_container_width=True, on_click=_go, args=("stock",))
     _c3.button("📜 افتح سجل الأسعار", key="kpi_hist", use_container_width=True, on_click=_go, args=("tools",))
     st.caption("استخدم الأقسام الخمسة فوق للتنقل — كل حاجة مربوطة بملف بياناتي.")
+    _BIZ = {
+        "صيدلية": ("ابدأ بالمخزون والصلاحيات، وبعدها قارن عروض الموردين وطابق الفاتورة.", [("📦 المخزون", "stock"), ("💰 العروض", "offers"), ("🧾 الفاتورة", "invoice")]),
+        "موزع": ("ابدأ بسجل الأسعار وذاكرة المورد، وقارن عروض الشركات، واستخدم الاستلام السريع للبضاعة الواردة.", [("📜 سجل الأسعار", "tools"), ("💰 العروض", "offers"), ("⚡ استلام سريع", "receive")]),
+        "مصنع": ("ابدأ بالاستلام بالتشغيلة والصلاحية للخامات والمستلزمات، وقارن عروض الموردين، وتابع سجل الأسعار.", [("⚡ استلام سريع", "receive"), ("📦 المخزون", "stock"), ("📜 سجل الأسعار", "tools")]),
+        "محل صغير": ("ابدأ بالبحث الموحد عن الصنف وسعره، وارفع ملف مخزون بسيط، وتابع سجل الأسعار.", [("🔎 بحث", "search"), ("📁 بياناتي", "data"), ("📜 سجل الأسعار", "tools")]),
+    }
+    _set0 = st.session_state.get("mydata_settings") or {}
+    _cur = _set0.get("biz_type") if _set0.get("biz_type") in _BIZ else "صيدلية"
+    _opts = list(_BIZ.keys())
+    _pick = st.selectbox("🏪 نوع نشاطك", _opts, index=_opts.index(_cur), key="biz_type_sel")
+    if _pick != _set0.get("biz_type"):
+        _set1 = dict(_set0); _set1["biz_type"] = _pick
+        st.session_state["mydata_settings"] = _set1
+    st.info("دليل البداية: " + _BIZ[_pick][0])
+    _bcs = st.columns(len(_BIZ[_pick][1]))
+    for _bc_, (_bl, _bp) in zip(_bcs, _BIZ[_pick][1]):
+        _bc_.button(_bl, key="biz_go_" + _bp, use_container_width=True, on_click=_go, args=(_bp,))
+    st.caption("دليل بداية فقط: نفس الأدوات متاحة للكل، ومفيش شاشات منفصلة لكل نشاط لسه.")
     if not st.session_state.get("mydata_loaded"):
         st.button("🧪 جرّب الأداة دلوقتي ببيانات تجريبية (أسماء وهمية — مش بياناتك)", key="demo_load_home", use_container_width=True, type="primary", on_click=_load_demo)
         st.caption("بيملا الشاشات كلها ببيانات معلَّمة إنها تجريبية عشان تشوف الأداة شغالة — وتمسحها بزرار واحد من صفحة بياناتي.")
@@ -3782,4 +3804,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 145 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 146 · Streamlit {st.__version__}")
