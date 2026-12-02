@@ -357,6 +357,18 @@ def parse_exp(s):
     t = norm(s)
     m = re.search(r"(\d{1,2})[/\-.](\d{4})\b", t)
     if m and 1 <= int(m.group(1)) <= 12: return dt.date(int(m.group(2)), int(m.group(1)), 28)
+    # v152: pharma-standard MM/YY (03/27, 3-27, 03.27). 2-digit year only when it is a plausible
+    # expiry year (2020..2049) and the first part is a month; anything else stays unknown (never guessed).
+    m = re.fullmatch(r"\D*?(\d{1,2})\s*[/\-.]\s*(\d{2})\D*", t)
+    if m and 1 <= int(m.group(1)) <= 12 and 20 <= int(m.group(2)) <= 49:
+        return dt.date(2000 + int(m.group(2)), int(m.group(1)), 28)
+    _mn = {"jan":1,"feb":2,"mar":3,"apr":4,"may":5,"jun":6,"jul":7,"aug":8,"sep":9,"oct":10,"nov":11,"dec":12,
+           "يناير":1,"فبراير":2,"مارس":3,"ابريل":4,"أبريل":4,"مايو":5,"يونيو":6,"يوليو":7,"اغسطس":8,"أغسطس":8,"سبتمبر":9,"اكتوبر":10,"أكتوبر":10,"نوفمبر":11,"ديسمبر":12}
+    m = re.search(r"([A-Za-z\u0621-\u064a]{3,})\s*[-/ .]?\s*(\d{4}|\d{2})\b", t)
+    if m:
+        mo = _mn.get(m.group(1).lower()[:3]) or _mn.get(m.group(1))
+        y = int(m.group(2)); y = y + 2000 if y < 100 else y
+        if mo and 2020 <= y <= 2049: return dt.date(y, mo, 28)
     m = re.search(r"(\d{4})[/\-.](\d{1,2})(?:[/\-.](\d{1,2}))?", t)
     if m and 1 <= int(m.group(2)) <= 12: return dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3) or 28))
     m = re.search(r"(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})", t)
@@ -406,11 +418,18 @@ def parse_excel(f, supplier):
             if len(vals) >= 10 and (vals > 0).mean() >= 0.8 and (vals <= 95).all() and vals.quantile(0.95) <= 70:
                 cd = c
                 break
+    # v152: a percent-formatted Excel cell reads as a fraction (15% -> 0.15). When the whole column
+    # is fractions in (0,1], read it as percent; a mixed column is left as typed.
+    _dscale = 1.0
+    if cd is not None:
+        _dv = [x for x in (num(v) for v in df[cd]) if x is not None and x > 0]
+        if len(_dv) >= 3 and all(x <= 1 for x in _dv): _dscale = 100.0
     rows = []
     for _, r in df.iterrows():
         p = num(r[cp])
-        if pd.isna(r[ci]) or p is None: continue
-        _disc = (num(r[cd]) or 0) if cd else 0
+        if pd.isna(r[ci]) or p is None or p <= 0: continue
+        _disc = (num(r[cd]) or 0) * _dscale if cd else 0
+        if not (0 <= _disc < 100): _disc = 0
         if cnet is not None and cd is None:
             _nv = num(r[cnet])
             _disc = round((1 - _nv / p) * 100, 4) if (_nv and p and 0 < _nv <= p) else 0
@@ -621,8 +640,12 @@ def compare(offers, stock, cover_days=45, min_months=6, today=None, manual=None)
                 if m2 and approx_ok(o["item"], kmap[m2[0]]): hit = kmap[m2[0]]
             k = [hit] if hit else []
             _memo[o["item"]] = tuple(k)
+        if k:
+            # v152: same drug but a different pack count (24 tab vs 12 tab) is not the same item to price against.
+            _po, _ps = pack_size(o["item"]), pack_size(k[0])
+            if _po and _ps and _po != _ps: k = []
         if not k: unmatched.append(o); continue
-        o = dict(o, item=k[0], orig_item=o["item"]); o["net"] = round(o["price"] * (1 - o["discount"] / 100), 2)
+        o = dict(o, item=k[0], orig_item=o["item"], pack=pack_size(o["item"])); o["net"] = round(o["price"] * (1 - o["discount"] / 100), 2)
         _bn = parse_bonus(o.get("bonus"))
         if _bn != (0, 0, 0):
             o["net"] = round(o["net"] * _bonus_factor(_bn), 2)
@@ -638,6 +661,8 @@ def compare(offers, stock, cover_days=45, min_months=6, today=None, manual=None)
         g = g.sort_values("net"); ok = g[~g.short_dated]
         best = (ok if len(ok) else g).iloc[0]; worst = g.iloc[-1]
         note = "" if len(ok) else "كل العروض قريبة الانتهاء"
+        _pks = {x for x in g["pack"].tolist() if x} if "pack" in g.columns else set()
+        if len(_pks) > 1: note = (note + " | " if note else "") + "عروض بعبوات مختلفة (" + "، ".join(str(int(x)) for x in sorted(_pks)) + ") راجع العبوة قبل المقارنة"
         s = st[item]; need = max(0, round(s["monthly_sales"] * cover_days / 30 - s["stock"]))
         rows.append({"الصنف": item, "أرخص مورد": best.supplier, "السعر بعد الخصم": best.net,
             "أغلى سعر": worst.net, "التوفير %": round((1 - best.net / worst.net) * 100, 1) if worst.net else 0,
@@ -718,7 +743,7 @@ def parse_bonus(text):
     if text is None: return (0, 0, 0)
     s = str(text).translate(_AR_DIG).strip()
     if not s or s.lower() in ("none", "nan", "-"): return (0, 0, 0)
-    m = re.search(r"(\d+(?:\.\d+)?)\s*\+\s*(\d+(?:\.\d+)?)", s)
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:\+|/|\u0648)\s*(\d+(?:\.\d+)?)", s)
     if m: return (float(m.group(1)), float(m.group(2)), 0.0)
     m = re.search(r"(\d+(?:\.\d+)?)\s*%", s)
     if m: return (0, 0, float(m.group(1)))
@@ -739,6 +764,8 @@ def net_unit_cost(price, bonus_get=0, bonus_free=0, base_pct=0, cash_pct=0,
     (هامش ربح) -> bonus «10+2» spreads the paid cost over the received units.
     Every step is returned so the user can verify the arithmetic himself."""
     p = float(price or 0)
+    _c = lambda v: min(100.0, max(0.0, float(v or 0)))
+    base_pct, cash_pct, bonus_pct = _c(base_pct), _c(cash_pct), _c(bonus_pct)
     after_base = p * (1 - float(base_pct or 0) / 100)
     after_cash = after_base * (1 - float(cash_pct or 0) / 100)
     tax = float(tax_egp or 0) + after_cash * float(tax_pct or 0) / 100
@@ -1852,7 +1879,7 @@ def apply_receiving_to_stock(stock, rows):
         if len(idx) == 0:
             unmatched.append(r["الصنف"]); continue
         i = idx[0]
-        add = (r.get("الكمية المستلمة") or 0) + (r.get("البونص المستلم") or 0)
+        add = (num(r.get("الكمية المستلمة")) or 0) + (num(r.get("البونص المستلم")) or 0)
         cur = pd.to_numeric(d.at[i, "الكمية"], errors="coerce")
         d.at[i, "الكمية"] = (0 if pd.isna(cur) else cur) + add
         matched.append(r["الصنف"])
@@ -4011,7 +4038,7 @@ def user_data_load(url, key, token):
         return None, e
     return r, None
 
-BUILD_ID = "151"
+BUILD_ID = "152"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
