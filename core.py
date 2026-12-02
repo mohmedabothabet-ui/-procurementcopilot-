@@ -1583,6 +1583,9 @@ def abc_analysis(stock, a_cut=80.0, b_cut=95.0):
     tc = _pn(d["إجمالي التكلفة"], errors="coerce") if "إجمالي التكلفة" in d.columns else pd.Series(float("nan"), index=d.index)
     cost = (tc / tq.where(tq > 0)).where(tc > 0)
     ok = sales.notna() & (sales > 0) & d["الصنف"].astype(str).str.strip().ne("")
+    # same item name on more than one row: sales may be repeated or split, so never guess; leave those rows out
+    dup = d["الصنف"].astype(str).str.strip().str.lower().duplicated(keep=False)
+    ok = ok & ~dup
     skipped = int((~ok).sum())
     if not ok.any():
         out0.attrs["skipped"] = skipped
@@ -4135,7 +4138,7 @@ def user_data_load(url, key, token):
         return None, e
     return r, None
 
-BUILD_ID = "159"
+BUILD_ID = "160"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
