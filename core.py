@@ -3507,7 +3507,7 @@ def _offer_nets(rows):
         bn = parse_bonus(o.get("bonus"))
         if bn != (0, 0, 0):
             net = round(net * _bonus_factor(bn), 2)
-        key = (canon(item), strength(item))
+        key = (canon(item), strength(item), str(dose_form(item)), str(pack_size(item)))
         if key not in out or net < out[key][1]:
             out[key] = (item, net)
     return out
@@ -3527,8 +3527,8 @@ def offer_vs_offer(rows_a, rows_b, name_a="العرض الأول", name_b="ال�
         # second pass: canon-only match when the canon is unique on both sides
         def _canon_map(d):
             m = {}
-            for (c, s), v in d.items():
-                m.setdefault(c, []).append((c, s))
+            for k4 in d:
+                m.setdefault(k4[0], []).append(k4)
             return m
         ca, cb = _canon_map(A), _canon_map(B)
         pairs, used_a, used_b = {}, set(), set()
@@ -3539,7 +3539,8 @@ def offer_vs_offer(rows_a, rows_b, name_a="العرض الأول", name_b="ال�
             if k in used_a:
                 continue
             cands = cb.get(k[0], [])
-            cands = [k2 for k2 in cands if k2 not in used_b]
+            cands = [k2 for k2 in cands if k2 not in used_b and forms_ok(A[k][0], B[k2][0])
+                     and not (pack_size(A[k][0]) and pack_size(B[k2][0]) and pack_size(A[k][0]) != pack_size(B[k2][0]))]
             if len(cands) == 1:
                 pairs[k] = cands[0]; used_a.add(k); used_b.add(cands[0])
         rows = []
@@ -4081,7 +4082,7 @@ def user_data_load(url, key, token):
         return None, e
     return r, None
 
-BUILD_ID = "154"
+BUILD_ID = "155"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
@@ -4256,13 +4257,13 @@ def cross_compare(offers):
         for o in offers:
             it, sup = str(o.get("item", "")).strip(), str(o.get("supplier", "")).strip()
             p = num(o.get("price"))
-            if not it or not sup or p is None:
+            if not it or not sup or p is None or p <= 0:
                 continue
             net = round(p * (1 - (num(o.get("discount")) or 0) / 100), 2)
             _bn = parse_bonus(o.get("bonus"))
             if _bn != (0, 0, 0):
                 net = round(net * _bonus_factor(_bn), 2)
-            k = (canon(it), strength(it))
+            k = (canon(it), strength(it), str(dose_form(it)), str(pack_size(it)))
             if not k[0]:
                 continue
             groups.setdefault(k, {})[sup] = min(net, groups.get(k, {}).get(sup, net))
