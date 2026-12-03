@@ -6907,10 +6907,16 @@ def trip_full_calc(km, goods, revenue, vehicle_cost_km=None, vtype=None,
     g = num(goods) or 0.0
     lines = []  # (البند، القيمة، المصدر)
     vk = num(vehicle_cost_km)
-    # البنزين: من سعر يكتبه المستخدم + استهلاك. لو فيه تكلفة كيلو مسجلة (شاملة) البنزين بيتجاهل عشان ميتحسبش مرتين
-    fu = fuel_cost(d, consumption, fuel_price) if vk is None else None
+    # البنزين: من سعر يكتبه المستخدم + استهلاك. لو الاستهلاك مش مكتوب نستخدم تقدير نوع العربية.
+    # لو فيه تكلفة كيلو مسجلة (شاملة) البنزين بيتجاهل عشان ميتحسبش مرتين
+    c = num(consumption)
+    c_from_profile = False
+    if not c and vtype:
+        c = vehicle_profile(vtype)["consumption"]
+        c_from_profile = True
+    fu = fuel_cost(d, c, fuel_price) if vk is None else None
     if fu is not None:
-        lines.append(("البنزين", fu, "إدخالك"))
+        lines.append(("البنزين", fu, "إدخالك + استهلاك تقدير" if c_from_profile else "إدخالك"))
     # صيانة + كاوتش وزيت + استهلاك قيمة: تقدير من نوع العربية ما لم يكن المستخدم سجل تكلفة كيلو خاصة
     prof = vehicle_profile(vtype)
     if d is not None and vk is None:
