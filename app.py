@@ -465,7 +465,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 176 - إفراج الجودة ومؤشرات اللوجستيك"
+_VB_TXT = "✨ نسخة 177 - إصلاح أداء الحفظ السحابي التلقائي"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -1211,7 +1211,7 @@ def _save_reminder(page):
             _has_data_ = (_rows_("stock") + _rows_("reference") + _rows_("history")) > 0
             if not _has_data_ and st.session_state.get("cloud_row"):
                 st.caption("☁️ الحفظ التلقائي واقف: الشاشة فاضية وفيه نسخة محفوظة في حسابك — استرجعها الأول عشان منكتبش فوقها.")
-            elif _tm.time() - st.session_state.get("cloud_last_save", 0) > 300:
+            elif _tm.time() - st.session_state.get("cloud_last_save", 0) > 300 and st.session_state.get("cloud_saved_fp") != _mydata_fp():  # v177: لارفع تاني لو مفيش تغيير من آخر حفظ سحابي
                 _sb_url2, _sb_key2 = sb_config(st.secrets.get)
                 if _sb_url2:
                     import base64 as _b64a
@@ -1221,6 +1221,7 @@ def _save_reminder(page):
                     if _cf2: st.session_state["cloud_conflict"] = True
                     st.session_state["mydata_audit"] = audit_add(st.session_state.get("mydata_audit"), "حفظ سحابي" if _ok2 else "حفظ اتمنع", "ناجح" if _ok2 else str(_err2)[:100])
                     if _ok2:
+                        st.session_state["cloud_saved_fp"] = _mydata_fp()
                         st.session_state["cloud_last_save"] = _tm.time()
                         import datetime as _dtt
                         st.session_state["cloud_row"] = {"updated_at": _nts2}
@@ -1243,6 +1244,11 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("177", "إصلاح أداء الحفظ السحابي التلقائي", [
+        "الحفظ السحابي التلقائي كان بيعيد بناء الملف كله ورفعه كل ٥ دقايق طول ما في تعديلات مش منزّلة، حتى لو مفيش أي تغيير من آخر حفظة",
+        "دلوقتي بيقارن البصمة: لو مفيش حاجة اتغيرت من آخر حفظ سحابي ناجح، مفيش بناء ولا رفع",
+        "بيخفف تهنيج الصفحة اللي كان بيظهر كل شوية بعد أي تعديل، خصوصا مع ملفات كبيرة",
+    ]),
     ("176", "إفراج الجودة ومؤشرات اللوجستيك", [
         "✅ إفراج الجودة: الكمية الصالحة من مرتجع العميل بتفضل «تحت فحص» ومش بترجع متاحة للبيع غير بقرار موثّق باسم مسؤول وتعليل، وقرار الإفراج أو الرفض والإعدام بيتسجل في شيت إفراجات الجودة في ملف بياناتي",
         "🧊 خروج سطر محجوز أو مرفوض من فحص الاستلام لقبول بقى محتاج نفس قرار الجودة الموثّق، وقراءة الحرارة الأولى (الانحراف) متتكتبش فوقها — قراءة إعادة الفحص بتتسجل في الملاحظات (WHO TRS 1025 Annex 7)",
@@ -2030,6 +2036,7 @@ if _page == "data":
                         st.session_state["cloud_conflict"] = bool(_cf)
                         st.session_state["mydata_audit"] = audit_add(st.session_state.get("mydata_audit"), "حفظ سحابي" if _ok else "حفظ اتمنع", "ناجح" if _ok else str(_err)[:100])
                         if _ok:
+                            st.session_state["cloud_saved_fp"] = _mydata_fp()
                             st.session_state["cloud_row"] = {"updated_at": _nts}
                             st.session_state["cloud_override"] = False
                             st.session_state["cloud_last_save"] = __import__("time").time()
@@ -5106,4 +5113,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 176 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 177 · Streamlit {st.__version__}")
