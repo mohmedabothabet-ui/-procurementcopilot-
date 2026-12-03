@@ -1421,10 +1421,19 @@ def read_excel_smart(f, fields):
     """Read a messy real-world Excel: tries every sheet, sniffs the header row even with
     title rows above, drops blank and totals rows, forward-fills merged item cells.
     Returns (df, mapping, sheet_name, n_sheets): raw-labeled df + field->label guesses."""
-    xls = pd.ExcelFile(f)
+    try:
+        xls = pd.ExcelFile(f)
+        _names = list(xls.sheet_names)
+    except Exception:
+        _data = f.read() if hasattr(f, "read") else open(f, "rb").read()
+        _raw0 = read_biff_old(_data)   # BIFF2/3/4 (تصدير أورجا القديم) مبتتقريش بالمكتبات العادية
+        if _raw0 is None:
+            raise ValueError("الملف مش بيتقري: الصيغة دي مش مدعومة. احفظه xlsx أو csv وجرّب تاني.")
+        xls = None
+        _names = ["Sheet1"]
     best = None
-    for sheet in xls.sheet_names:
-        raw = pd.read_excel(xls, sheet_name=sheet, header=None).dropna(how="all")
+    for sheet in _names:
+        raw = (pd.read_excel(xls, sheet_name=sheet, header=None) if xls is not None else _raw0.copy()).dropna(how="all")
         if raw.empty: continue
         hdr_i, hdr_map = None, {}
         for i in range(min(20, len(raw))):
@@ -1447,7 +1456,7 @@ def read_excel_smart(f, fields):
     if best is None:
         raise ValueError("ما قدرتش ألاقي صف عناوين فيه الأعمدة المطلوبة في أي sheet من الملف. "
             "اتأكد إن الملف فيه صف عناوين واضح (صنف، كمية، ...) أو جرّب ملف تاني.")
-    return best[0], best[1], best[2], len(xls.sheet_names)
+    return best[0], best[1], best[2], len(_names)
 
 
 # ---------------- unified user data file (بياناتي.xlsx) ----------------
@@ -3067,7 +3076,7 @@ def expiry_days_map(batches):
 
 
 def smart_priority(so, days_left=None, trend=None, exp_days=None):
-    """Add 🎯 أولوية (0-100) + 🧠 ليه الأولوية to a suggested-order df, sorted by the
+    """Add 🎯 أولوية (0-100) + 💡 ليه الأولوية to a suggested-order df, sorted by the
     score. Combines only signals already computed from his own data: days of stock
     left, recorded price direction, nearest expiry, quota cap. Reasons stay
     descriptive (what the numbers say), never stockpiling advice. Never raises."""
@@ -3111,7 +3120,7 @@ def smart_priority(so, days_left=None, trend=None, exp_days=None):
         scores.append(max(0, min(100, int(s))))
         whys.append("، ".join(why) if why else "تحت حده الأدنى")
     d["🎯 أولوية"] = scores
-    d["🧠 ليه الأولوية"] = whys
+    d["💡 ليه الأولوية"] = whys
     return d.sort_values("🎯 أولوية", ascending=False).reset_index(drop=True)
 
 
@@ -3201,7 +3210,7 @@ def anticipation_notes(stock=None, history=None, batches=None, lead_days=7):
                 if k and pd.notna(mm): ms[k] = mm
             for k, dy in ed.items():
                 if dy <= 90 and bq.get(k, 0) > 0 and ms.get(k, 0) > 0 and bq[k] > ms[k]:
-                    out.append(("🟠", f"«{k}» عندك {int(bq[k])} قطعة صلاحيتها خلال {int(dy)} يوم وأكتر من مبيعات الشهر ({int(ms[k])})"))
+                    out.append(("⚠", f"«{k}» عندك {int(bq[k])} قطعة صلاحيتها خلال {int(dy)} يوم وأكتر من مبيعات الشهر ({int(ms[k])})"))
     except Exception:
         pass
     seen, res = set(), []
@@ -3528,13 +3537,13 @@ def controlled_vs_stock(register, stock):
 
 def weekly_summary(stock=None, history=None, batches=None, orders=None,
                    controlled=None, recv=None, reasons=None, today=None):
-    """🗓️ مولّد الملخص الأسبوعي: نص عربي جاهز للنسخ، كل أرقامه من ملف بياناتي
+    """📅️ مولّد الملخص الأسبوعي: نص عربي جاهز للنسخ، كل أرقامه من ملف بياناتي
     نفسه (وصف للي موجود، مش توقع ولا توصية شراء). كل قسم لوحده fail-closed:
     لو حصل خطأ في قسم بيتخطى بهدوء. مبيرفعش ولا يبعت حاجة."""
     today = today or dt.date.today()
     week_ago = today - dt.timedelta(days=7)
     L = []
-    L.append("🗓️ *ملخص الأسبوع — من ملف بياناتي*")
+    L.append("📅️ *ملخص الأسبوع — من ملف بياناتي*")
     L.append(f"الفترة: {week_ago} → {today}")
     L.append("كل الأرقام دي من ملفك إنت: وصف للي موجود، مش توقع ولا توصية شراء.")
     L.append("")
@@ -4285,7 +4294,7 @@ BIZ_PROFILES = {
     "صيدلية": {"customer": "صيدلية", "batches": True, "public_price": True,
         "channels": ["بالمنطقة", "بالمندوب", "نقدي"],
         "guide": "ابدأ بالمخزون والصلاحيات، وبعدها قارن عروض الموردين وطابق الفاتورة.",
-        "links": [("📦 المخزون", "stock"), ("💰 العروض", "offers"), ("🧾 الفاتورة", "invoice")]},
+        "links": [("📦 المخزون", "stock"), ("💰 العروض", "offers"), ("📄 الفاتورة", "invoice")]},
     "سلسلة صيدليات": {"customer": "صيدلية", "batches": True, "public_price": True,
         "channels": ["بالمنطقة", "بالمندوب", "نقدي", "آجل"],
         "guide": "ابدأ بالمخزون والصلاحيات، وقارن العروض، وسجّل مبيعات كل فرع كفواتير بيع لما تتاح.",
@@ -4604,7 +4613,7 @@ def rep_discount_cap(settings):
     except (TypeError, ValueError):
         return 10.0
 
-BUILD_ID = "180"
+BUILD_ID = "181"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
@@ -5013,12 +5022,12 @@ def market_pulse_data(item_disc=None, discounts=None, public=None, top_n=5):
 
 
 def draft_market_pulse(rows, coverage, top_n=5):
-    """مسودة 🟢 أعلى الخصومات بصيغة جاهزة للمراجعة. النص بيتعرض للتعديل قبل أي نشر — التطبيق مش بينشر."""
+    """مسودة ✅ أعلى الخصومات بصيغة جاهزة للمراجعة. النص بيتعرض للتعديل قبل أي نشر — التطبيق مش بينشر."""
     if not rows:
         return ""
     import datetime as _dtd
     day = _dtd.date.today().strftime("%Y/%m/%d")
-    lines = [f"🟢 أعلى الخصومات عندي النهارده {day}", ""]
+    lines = [f"✅ أعلى الخصومات عندي النهارده {day}", ""]
     for i, r in enumerate(rows, 1):
         s = f"{i}) {r['item']}"
         if r["company"]:
@@ -6461,10 +6470,10 @@ def admin_health_summary(store, today=None):
     if len(users) < ADMIN_K:
         return [{"الشريحة": "بيانات غير كافية", "العدد": "-", "من": len(users)}]
     rs = {r.get("username") for r in (store or {}).get("reset_requests", []) or []}
-    bands = {"🔴 خطر": 0, "🟡 انتبه": 0, "🟢 كويس": 0}
+    bands = {"🔴 خطر": 0, "🟡 انتبه": 0, "✅ كويس": 0}
     for u, r in users.items():
         sc, _ = account_health(r, t, u in rs)
-        bands["🔴 خطر" if sc < 50 else ("🟡 انتبه" if sc < 80 else "🟢 كويس")] += 1
+        bands["🔴 خطر" if sc < 50 else ("🟡 انتبه" if sc < 80 else "✅ كويس")] += 1
     return [{"الشريحة": b, "العدد": admin_k(v), "من": len(users)} for b, v in bands.items()]
 
 def account_health(rec, today=None, has_reset=False):
@@ -7850,3 +7859,253 @@ def release_recv_quarantine(recv, qrel, row_idx, new_status, مسؤول, تعل�
         return d, q0, old, errs
     d2, _ = set_recv_inspection(d, row_idx, new_status, temp_c=temp_c, notes=notes)
     return d2, q2, old, []
+
+
+# ---------------- استيراد تقارير اورجا (v181) ----------------
+# تقارير اورجا بتطلع بترميز معكوس (cp1256 مقروء latin-1) وبعضها بدون صف عناوين.
+# كل الدوال هنا لا تفشل أبدا: ملف مش متعرف عليه بيرجع kind=None وملاحظة.
+
+ORGA_HEADER_TOKENS = {
+    "PRODUCT DESCRIPTION", "PRODUCT CODE", "PRICE", "الشركه", "الباركود", "المصنع",
+    "اجمالى الكميه", "إجمالى التكلفة", "الموقع", "الكود", "الكمية", "الصنف", "المرجح",
+    "كمية الصنف", "الكميه الحاليه", "كود الصنف", "سعر ج", "شركة",
+    "رقم العميل", "رقم الصنف", "العميل", "رقم الفاتورة", "التاريخ", "المنطقه", "المحافظه",
+    "المندوب", "BARCODE_U", "PROD_NAME_EN", "STORE_ID",
+}
+
+def _orga_decode_val(v):
+    """يصلح الترميز المعكوس لو لقى حروف latin-1 المميزة، وغير كده يسيب القيمة زي ما هي."""
+    if not isinstance(v, str):
+        return v
+    if not any("\u00c0" <= ch <= "\u00ff" for ch in v):
+        return v
+    try:
+        return v.encode("latin-1").decode("cp1256")
+    except Exception:
+        return v
+
+def _orga_decode_df(d):
+    for c in d.columns:
+        if d[c].dtype == object:
+            d[c] = d[c].map(_orga_decode_val)
+    return d
+
+
+def _biff_old_rows(data):
+    """قارئ مبسّط لملفات إكسيل القديمة جدًا (BIFF2/3/4، زي تقارير اورجا):
+    بيفك سجلات الخلايا من غير مكتبات خارجية. يرجّع dict[(row,col)] = value أو None لو مش BIFF قديم."""
+    import struct as _st
+    if not data or len(data) < 8:
+        return None
+    sid0, len0 = _st.unpack_from("<HH", data, 0)
+    if sid0 not in (0x0009, 0x0209, 0x0409) or len0 > len(data):
+        return None   # مش بداية BOF لملف BIFF2/3/4 خام
+    cells = {}
+    pos = 0
+    n = len(data)
+
+    def _rk(v):
+        mult = 0.01 if (v & 1) else 1.0
+        if v & 2:
+            r = v >> 2
+            if r & 0x20000000:
+                r -= 0x40000000
+            return r * mult
+        raw = _st.pack("<II", 0, v & 0xFFFFFFFC)
+        return _st.unpack("<d", raw)[0] * mult
+
+    while pos + 4 <= n:
+        sid, ln = _st.unpack_from("<HH", data, pos)
+        pos += 4
+        rec = data[pos:pos + ln]
+        pos += ln
+        if sid == 0x000A:   # EOF
+            break
+        try:
+            if sid == 0x0002 and ln >= 9:        # INTEGER (BIFF2)
+                r, c = _st.unpack_from("<HH", rec, 0)
+                cells[(r, c)] = _st.unpack_from("<h", rec, 6)[0]
+            elif sid == 0x0003 and ln >= 15:     # NUMBER (BIFF2)
+                r, c = _st.unpack_from("<HH", rec, 0)
+                cells[(r, c)] = _st.unpack_from("<d", rec, 6)[0]
+            elif sid == 0x0004 and ln >= 7:      # LABEL (BIFF2): طول النص بايت واحد
+                r, c = _st.unpack_from("<HH", rec, 0)
+                ll = rec[6]
+                cells[(r, c)] = rec[7:7 + ll].decode("latin-1", errors="replace")
+            elif sid == 0x0005 and ln >= 8:      # BOOLERR
+                r, c = _st.unpack_from("<HH", rec, 0)
+                cells[(r, c)] = bool(rec[6])
+            elif sid == 0x0203 and ln >= 14:     # NUMBER (BIFF3+)
+                r, c = _st.unpack_from("<HH", rec, 0)
+                cells[(r, c)] = _st.unpack_from("<d", rec, 6)[0]
+            elif sid == 0x0204 and ln >= 8:      # LABEL (BIFF3+): طول النص 2 بايت
+                r, c = _st.unpack_from("<HH", rec, 0)
+                ll = _st.unpack_from("<H", rec, 6)[0]
+                cells[(r, c)] = rec[8:8 + ll].decode("latin-1", errors="replace")
+            elif sid == 0x027E and ln >= 10:     # RK
+                r, c = _st.unpack_from("<HH", rec, 0)
+                cells[(r, c)] = _rk(_st.unpack_from("<I", rec, 6)[0])
+            elif sid == 0x00BD and ln >= 10:     # MULRK
+                r, cf = _st.unpack_from("<HH", rec, 0)
+                cl = _st.unpack_from("<H", rec, ln - 2)[0]
+                off = 4
+                for c in range(cf, cl + 1):
+                    cells[(r, c)] = _rk(_st.unpack_from("<I", rec, off + 2)[0])
+                    off += 6
+            elif sid in (0x0006, 0x0206) and ln >= 14:   # FORMULA: ناخد النتيجة الرقمية المحفوظة
+                r, c = _st.unpack_from("<HH", rec, 0)
+                val = rec[6:14]
+                if val[6:8] != b"\xff\xff":   # مش نتيجة نصية/بوليانية معلّقة
+                    cells[(r, c)] = _st.unpack("<d", val)[0]
+        except Exception:
+            continue
+    return cells or None
+
+
+def read_biff_old(data):
+    """يرجّع DataFrame من ملف BIFF2/3/4 خام، أو None لو مش الصيغة دي. عمود/صف بأرقام زي pd.read_excel(header=None)."""
+    cells = _biff_old_rows(data)
+    if not cells:
+        return None
+    maxr = max(r for r, _c in cells)
+    maxc = max(c for _r, c in cells)
+    import numpy as _np
+    grid = [[cells.get((r, c), _np.nan) for c in range(maxc + 1)] for r in range(maxr + 1)]
+    return pd.DataFrame(grid)
+
+def orga_read_report(name, data):
+    """يقرأ ملف اورجا (xlsx) ويرجع (kind, df, note):
+    kind في items / stock / sales_month / sales_detail / returns / None.
+    يحدد صف العناوين لو موجود، ويصلح الترميز، ولا يفشل أبدا."""
+    import io as _io
+    try:
+        raw = pd.read_excel(_io.BytesIO(data), header=None)
+    except Exception:
+        raw = read_biff_old(data)   # ملفات اورجا القديمة (BIFF2/3/4) مبتتقريش بالمكتبات العادية
+        if raw is None:
+            return None, None, "الملف مش إكسيل سليم أو مش متقري"
+    if raw.empty:
+        return None, None, "الملف فاضي"
+    raw = _orga_decode_df(raw)
+    hdr_row = None
+    for i in range(min(5, len(raw))):
+        vals = {str(v).strip() for v in raw.iloc[i].tolist() if isinstance(v, str)}
+        if len(vals & ORGA_HEADER_TOKENS) >= 2:
+            hdr_row = i
+            break
+    if hdr_row is not None:
+        cols = [str(v).strip() if isinstance(v, str) else "" for v in raw.iloc[hdr_row].tolist()]
+        d = raw.iloc[hdr_row + 1:].reset_index(drop=True)
+        d.columns = cols
+        d = d.loc[:, [c for c in d.columns if c != ""]]
+    else:
+        d = raw
+    cols = set(d.columns) if hdr_row is not None else set()
+    kind = None
+    if hdr_row is not None:
+        if "PRODUCT DESCRIPTION" in cols:
+            kind = "items"
+        elif "اجمالى الكميه" in cols and "المرجح" in cols:
+            kind = "stock"
+        elif "الكميه الحاليه" in cols or "كمية الصنف" in cols:
+            kind = "sales_month"
+        elif "رقم الفاتورة" in cols and "العميل" in cols:
+            kind = "returns"
+    else:
+        # بدون عناوين: تفصيل بيع/حركة. العمود 2 تاريخ والعمود 4 اسم صنف.
+        try:
+            _dt = pd.to_datetime(d[2], format="%d/%m/%Y", errors="coerce")
+            if _dt.notna().mean() > 0.8 and d[4].dtype == object:
+                kind = "sales_detail"
+        except Exception:
+            kind = None
+    if kind is None:
+        return None, None, "نوع التقرير مش متعرف عليه (اختاره بنفسك من القايمة)"
+    return kind, d, ""
+
+def _orga_pick(d, *names):
+    for n in names:
+        if n in d.columns:
+            return d[n]
+    return pd.Series([""] * len(d), index=d.index)
+
+def _orga_key(s):
+    return " ".join(str(s or "").split()).strip()
+
+def orga_build_public(d):
+    """تقرير الأصناف -> شيت أسعار الجمهور."""
+    out = pd.DataFrame()
+    out["الصنف"] = _orga_pick(d, "PRODUCT DESCRIPTION", "الصنف").map(_orga_key)
+    out["الشركة"] = _orga_pick(d, "الشركه", "الشركة").map(_orga_key)
+    out["سعر الجمهور"] = pd.to_numeric(_orga_pick(d, "PRICE", "سعر الجمهور"), errors="coerce")
+    out["الباركود"] = _orga_pick(d, "الباركود").map(_orga_key)
+    out = out[out["الصنف"] != ""]
+    return out.drop_duplicates(subset=["الصنف", "الشركة"], keep="first").reset_index(drop=True)
+
+def orga_build_stock(d):
+    """تقرير الأرصدة -> شيت المخزون (تجميع بالصنف+الشركة)."""
+    g = pd.DataFrame()
+    g["الصنف"] = _orga_pick(d, "الصنف").map(_orga_key)
+    g["الشركة"] = _orga_pick(d, "الشركه", "الشركة").map(_orga_key)
+    g["الكمية"] = pd.to_numeric(_orga_pick(d, "الكمية"), errors="coerce").fillna(0)
+    g["الموقع"] = _orga_pick(d, "الموقع").map(_orga_key)
+    g["الكود"] = _orga_pick(d, "الكود").map(lambda v: _orga_key(v).replace(".0", "") if _orga_key(v) else "")
+    g["باركود"] = _orga_pick(d, "BARCODE_U", "الباركود").map(_orga_key)
+    g["المرجح %"] = pd.to_numeric(_orga_pick(d, "المرجح"), errors="coerce")
+    g["اخر خصم %"] = pd.to_numeric(_orga_pick(d, "اخر خصم"), errors="coerce")
+    g["رصيد الكوته"] = pd.to_numeric(_orga_pick(d, "ك الكوته"), errors="coerce")
+    g["إجمالي التكلفة"] = pd.to_numeric(_orga_pick(d, "إجمالى التكلفة"), errors="coerce")
+    g = g[g["الصنف"] != ""]
+    agg = g.groupby(["الصنف", "الشركة"], as_index=False).agg({
+        "الكمية": "sum", "الموقع": "first", "الكود": "first", "باركود": "first",
+        "المرجح %": "max", "اخر خصم %": "max", "رصيد الكوته": "sum", "إجمالي التكلفة": "sum"})
+    return agg.reset_index(drop=True)
+
+def orga_sales_by_month(kind, d):
+    """تقرير مبيعات (مجمع شهري أو تفصيلي) -> جدول (الصنف, الشركة, الشهر, الكمية).
+    الشهر بصيغة YYYY-MM. المجمع بدون تاريخ بياخد شهر من اسم الملف لو اتعرف، وإلا ''."""
+    s = pd.DataFrame()
+    if kind == "sales_month":
+        s["الصنف"] = _orga_pick(d, "الصنف").map(_orga_key)
+        s["الشركة"] = _orga_pick(d, "شركة", "الشركه", "الشركة").map(_orga_key)
+        s["الكمية"] = pd.to_numeric(_orga_pick(d, "الكمية"), errors="coerce").fillna(0)
+        s["الشهر"] = ""
+    else:
+        s["الصنف"] = _orga_pick(d, 4).map(_orga_key)
+        s["الشركة"] = _orga_pick(d, 20).map(_orga_key)
+        s["الكمية"] = pd.to_numeric(_orga_pick(d, 5), errors="coerce").fillna(0)
+        _dt = pd.to_datetime(_orga_pick(d, 2), format="%d/%m/%Y", errors="coerce")
+        s["الشهر"] = _dt.dt.strftime("%Y-%m").fillna("")
+    s = s[(s["الصنف"] != "") & (s["الكمية"] > 0)]
+    if s.empty:
+        return s
+    return s.groupby(["الصنف", "الشركة", "الشهر"], as_index=False)["الكمية"].sum().reset_index(drop=True)
+
+def orga_build_returns(d):
+    """تقرير المردودات -> شيت مرتجعات ونواقص (اسم العميل في خانة المورد لحد صفحة مرتجعات العملاء)."""
+    out = pd.DataFrame()
+    _dt = pd.to_datetime(_orga_pick(d, "التاريخ"), format="%d/%m/%Y", errors="coerce")
+    out["التاريخ"] = _dt.dt.strftime("%Y-%m-%d").fillna("")
+    out["الصنف"] = _orga_pick(d, "الصنف").map(_orga_key)
+    out["المورد"] = _orga_pick(d, "العميل").map(_orga_key)
+    out["الكمية"] = pd.to_numeric(_orga_pick(d, "الكمية"), errors="coerce")
+    out["النوع"] = "مرتجع"
+    _inv = pd.to_numeric(_orga_pick(d, "رقم الفاتورة"), errors="coerce")
+    out["السبب"] = "مرتجع عميل - فاتورة " + _inv.fillna(0).astype(int).astype(str)
+    out["الحالة"] = "مسودة"
+    return out[(out["الصنف"] != "") & (out["الكمية"] > 0)].reset_index(drop=True)
+
+def orga_apply_sales_to_stock(stock, sales, month):
+    """يحط مبيعات شهر على شيت المخزون بربط تام بالاسم+الشركة (تسمية اورجا موحدة).
+    يرجع (المخزون المحدث, عدد الأصناف اللي اتحددت, عدد سطور المبيعات اللي ملهاش صنف في المخزون)."""
+    if stock is None or stock.empty or sales is None or sales.empty:
+        return stock, 0, 0
+    sm = sales[sales["الشهر"] == month] if month else sales
+    if sm.empty:
+        return stock, 0, 0
+    sq = sm.groupby(["الصنف", "الشركة"])["الكمية"].sum().to_dict()
+    st = stock.copy()
+    keys = list(zip(st["الصنف"].map(_orga_key), st["الشركة"].map(_orga_key)))
+    st["مبيعات الشهر"] = [sq.get(k, 0) for k in keys]
+    matched_items = {k for k in sq if k in set(keys)}
+    return st, len(matched_items), len(sq) - len(matched_items)
