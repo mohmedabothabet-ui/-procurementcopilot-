@@ -465,7 +465,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 179 - رفع أسرع للملف وبناء أخف"
+_VB_TXT = "✨ نسخة 180 - إصلاح فحص شكل الملف مع التحميل المؤجل"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -1174,6 +1174,19 @@ class _LazySheet:
     def __len__(self):
         _d = self.materialize()
         return 0 if _d is None else len(_d)
+    @property
+    def columns(self):
+        """أعمدة الشيت من هيدر الملف بس، من غير تحميل كامل: فحص شكل الملف وقت الرفع يشتغل مع التأجيل (v180)."""
+        _raw = st.session_state.get("mydata_raw")
+        if _raw is not None:
+            try:
+                _sn = MYDATA_SHEETS.get(self.key)
+                if _sn:
+                    return list(pd.read_excel(io.BytesIO(_raw), sheet_name=_sn, nrows=0).columns)
+            except Exception:
+                pass
+        _d = self.materialize()
+        return [] if _d is None else list(_d.columns)
     def __repr__(self):
         return "LazySheet(%s)" % self.key
 
@@ -1280,6 +1293,10 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("180", "إصلاح فحص شكل الملف مع التحميل المؤجل", [
+        "إصلاح لايف: رفع الملف كان بيقع برسالة خطأ لأن فحص شكل الملف بيسأل الشيت المؤجل عن أعمدته قبل ما يتحمّل",
+        "دلوقتي الفحص بيقرأ هيدر الشيت بس من غير تحميل كامل، والرفع بيفضل سريع زي ما هو",
+    ]),
     ("179", "رفع أسرع للملف وبناء أخف", [
         "رفع بياناتي.xlsx بقى يقرأ الشيتات الأساسية بس في الأول: شيت سجل الأسعار ومرجع فارما أوفرسيز بيتحملوا أول ما تفتح صفحة محتاجاهم، مش كلهم مرة واحدة",
         "بناء ملف التحميل بيستخدم مكتبة أسرع بحوالي ٢٢٪ لو موجودة، ويرجع للقديمة تلقائي لو مش موجودة",
@@ -5176,4 +5193,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 179 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 180 · Streamlit {st.__version__}")
