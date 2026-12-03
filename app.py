@@ -465,7 +465,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 178 - فشل مغلق كامل في إفراج مرتجع العميل"
+_VB_TXT = "✨ نسخة 179 - رفع أسرع للملف وبناء أخف"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -694,7 +694,7 @@ def morning_dashboard():
     محلي 100%، ميعرضش حاجة من غير بيانات، وكل رقم معروض زي ما هو (وصف مش توصية)."""
     _ms = st.session_state.get("mydata_stock")
     _bt = st.session_state.get("mydata_batches")
-    _hist = st.session_state.get("mydata_history")
+    _hist = _md_lazy("history")
     _has = any(x is not None and hasattr(x, "__len__") and len(x)
                for x in (_ms, _bt, _hist))
     if not _has:
@@ -808,7 +808,7 @@ def think_ahead(context_item=None, page=None):
             _bd = expiry_badge(context_item)
             if "🟠" in _bd or "⛔" in _bd:
                 notes.append(f"📅 **{context_item}**:{_bd} — راجعه في المخزون قبل ما تطلب")
-            _hist = st.session_state.get("mydata_history")
+            _hist = _md_lazy("history")
             if _hist is not None and not _hist.empty and "الصنف" in _hist.columns:
                 _hh = _hist[_hist["الصنف"].astype(str).map(_norm_ar).str.contains(_t, na=False)]
                 if not _hh.empty:
@@ -819,7 +819,7 @@ def think_ahead(context_item=None, page=None):
                         _v = _hh.loc[_i].get("الصافي", "")
                         notes.append(f"💰 **{context_item}**: أقل صافي شفته في عروضك {_v} عند **{_sup}** — قارنه بالعرض الحالي")
         elif page == "offers":
-            _hist = st.session_state.get("mydata_history")
+            _hist = _md_lazy("history")
             if _hist is not None and not _hist.empty:
                 _ps = price_history_summary(_hist)
                 if "التغير عن السابق %" in _ps.columns:
@@ -835,7 +835,7 @@ def think_ahead(context_item=None, page=None):
                 if _low:
                     notes.append(f"📉 في **{_low}** صنف مخزونهم يكفي أقل من أسبوعين — افتح «المخزون والتنبيه»")
             for _ic, _tx in anticipation_notes(st.session_state.get("mydata_stock"),
-                                               st.session_state.get("mydata_history"),
+                                               _md_lazy("history"),
                                                st.session_state.get("mydata_batches"))[:2]:
                 notes.append(f"{_ic} {_tx}")
             _bt = st.session_state.get("mydata_batches")
@@ -847,14 +847,14 @@ def think_ahead(context_item=None, page=None):
         elif page == "data":
             if st.session_state.get("mydata_stock") is None:
                 notes.append("📥 شيت المخزون مش موجود في ملفك — من غيره مفيش تنبيه نواقص ولا طلب مقترح")
-            if st.session_state.get("mydata_history") is None:
+            if _md_lazy("history") is None:
                 notes.append("📜 سجل الأسعار مش موجود — من غيره مفيش «نمط السعر» ولا إشارات الزيادات المتكررة")
             if st.session_state.get("mydata_offer_log") is None:
                 notes.append("🧾 سجل العروض مش موجود — من غيره مفيش أرشيف بالعروض اللي وصلتك على مدار الوقت")
             if st.session_state.get("mydata_batches") is None:
                 notes.append("📅 شيت التشغيلات مش موجود — من غيره مفيش إنذار قرب الانتهاء")
             if (st.session_state.get("data_sub") or "").startswith("📊"):
-                _ssa = supplier_stats(st.session_state.get("mydata_history"))
+                _ssa = supplier_stats(_md_lazy("history"))
                 if not _ssa.empty:
                     _old = pd.to_datetime(_ssa["آخر عرض"], errors="coerce")
                     _stale = int((_old.notna() & (_old <= pd.Timestamp.now() - pd.DateOffset(days=60))).sum())
@@ -864,18 +864,18 @@ def think_ahead(context_item=None, page=None):
             if _ln2:
                 notes.append(f"🔗 عندك **{_ln2}** صنف مربوطين بقاموس الأدوية — الربط بيخلي المقارنة والبحث أدق")
             for _ic, _tx in anticipation_notes(st.session_state.get("mydata_stock"),
-                                               st.session_state.get("mydata_history"),
+                                               _md_lazy("history"),
                                                st.session_state.get("mydata_batches"))[:2]:
                 notes.append(f"{_ic} {_tx}")
         elif page == "stock":
             _sub2 = st.session_state.get("stock_sub") or ""
             _ms = st.session_state.get("mydata_stock")
             if _sub2.startswith("📦") or not _sub2:
-                for _ic, _tx in anticipation_notes(_ms, st.session_state.get("mydata_history"),
+                for _ic, _tx in anticipation_notes(_ms, _md_lazy("history"),
                                                    st.session_state.get("mydata_batches"))[:3]:
                     notes.append(f"{_ic} {_tx}")
             elif _sub2.startswith("🛒"):
-                _hist2 = st.session_state.get("mydata_history")
+                _hist2 = _md_lazy("history")
                 if _hist2 is not None and not _hist2.empty:
                     _cyc = offer_cycle_notes(_hist2)
                     _nr = sum(1 for v in _cyc.values() if v.startswith("⬆"))
@@ -931,7 +931,7 @@ def think_ahead(context_item=None, page=None):
             if _ts2.startswith("📡") or not _ts2:
                 notes.append("💡 تحت في الرادار: مؤشرات عامة مؤرخة بمصادرها + إشارات «من سجلك» + التغييرات المعتمدة — كل حاجة معروضة بمصدرها وتاريخها")
             elif _ts2.startswith("💹"):
-                _hist3 = st.session_state.get("mydata_history")
+                _hist3 = _md_lazy("history")
                 if _hist3 is not None and not _hist3.empty:
                     _cyc2 = offer_cycle_notes(_hist3)
                     _nr2 = sum(1 for v in _cyc2.values() if v.startswith("⬆"))
@@ -952,7 +952,7 @@ def think_ahead(context_item=None, page=None):
             elif _ts2.startswith("💬"):
                 notes.append("💡 ذاكرة واتس بتلخّص آخر ما اتفقت عليه مع كل مورد — راجعها قبل أي تفاوض جديد")
             elif _ts2.startswith("📜"):
-                _hist4 = st.session_state.get("mydata_history")
+                _hist4 = _md_lazy("history")
                 if _hist4 is not None and not _hist4.empty:
                     _cyc3 = offer_cycle_notes(_hist4)
                     _nr3 = sum(1 for v in _cyc3.values() if v.startswith("⬆"))
@@ -1118,13 +1118,13 @@ def _mydata_dl_bytes():
     if st.session_state.get("mydata_dl_fp") != _fp:
         st.session_state["mydata_dl_bytes"] = build_my_data(
             links=st.session_state.get("manual_map"),
-            history=st.session_state.get("mydata_history"),
+            history=_md_lazy("history"),
             suppliers=st.session_state.get("mydata_suppliers"),
             discounts=st.session_state.get("mydata_discounts"),
             public=_pub_out_dl(),
             public_src=st.session_state.get("mydata_public_src"),
             item_disc=st.session_state.get("mydata_item_disc"),
-            reference=st.session_state.get("mydata_reference"),
+            reference=_md_lazy("reference"),
             stock=st.session_state.get("mydata_stock"),
             batches=st.session_state.get("mydata_batches"),
             returns=st.session_state.get("mydata_returns"),
@@ -1153,6 +1153,42 @@ def _mydata_dl_bytes():
             settings=_settings_out())
         st.session_state["mydata_dl_fp"] = _fp
     return st.session_state["mydata_dl_bytes"]
+
+_LAZY_KEYS = ("history", "reference")
+
+class _LazySheet:
+    """شيت تقيل بيتقري أول ما صفحة تطلبه مش وقت الرفع (v179)."""
+    def __init__(self, key):
+        self.key = key
+        self._df = None
+    def materialize(self):
+        if self._df is None:
+            _raw = st.session_state.get("mydata_raw")
+            if _raw is None:
+                return None
+            try:
+                self._df = load_my_data(io.BytesIO(_raw), only=(self.key,)).get(self.key)
+            except Exception:
+                self._df = None
+        return self._df
+    def __len__(self):
+        _d = self.materialize()
+        return 0 if _d is None else len(_d)
+    def __repr__(self):
+        return "LazySheet(%s)" % self.key
+
+def _md_lazy(key):
+    """يرجع شيت من الجلسة، ولو لسه متأجل يقراه دلوقتي من غير ما البصمة تتقلب (v179)."""
+    v = st.session_state.get("mydata_" + key)
+    if isinstance(v, _LazySheet):
+        _pre = _mydata_fp()
+        v = v.materialize()
+        st.session_state["mydata_" + key] = v
+        _post = _mydata_fp()
+        for _fk in ("mydata_saved_fp", "cloud_saved_fp"):
+            if st.session_state.get(_fk) == _pre:
+                st.session_state[_fk] = _post
+    return v
 
 def _merge_md(md):
     """يدمّج محتوى load_my_data في الجلسة (نفس منطق رفع الملف — للاسترجاع من الحساب)."""
@@ -1244,6 +1280,11 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("179", "رفع أسرع للملف وبناء أخف", [
+        "رفع بياناتي.xlsx بقى يقرأ الشيتات الأساسية بس في الأول: شيت سجل الأسعار ومرجع فارما أوفرسيز بيتحملوا أول ما تفتح صفحة محتاجاهم، مش كلهم مرة واحدة",
+        "بناء ملف التحميل بيستخدم مكتبة أسرع بحوالي ٢٢٪ لو موجودة، ويرجع للقديمة تلقائي لو مش موجودة",
+        "مفيش أي تغيير في الشكل أو السلوك أو أسماء الشيتات: نفس البيانات بتظهر في نفس الأماكن",
+    ]),
     ("178", "فشل مغلق كامل في إفراج مرتجع العميل", [
         "🔒 إصلاح أمان لقيناه بالاختبار الحي: لو قرار إفراج المرتجع اترفض لأن اسم المسؤول أو التعليل ناقص، الكمية الصالحة كانت بتترجع للمخزون رغم إن القرار ماتسجلش",
         "دلوقتي التحقق وتسجيل القرار بيحصلوا الأول، ومفيش أي تغيير في رصيد المخزون غير بعد ما القرار يتقبل بالكامل",
@@ -1841,7 +1882,7 @@ if _page == "home":
         _c1, _c2, _c3 = st.columns(3)
         _c1.metric("ملف بياناتي", "تجريبي 🧪" if st.session_state.get("demo_mode") else ("مرفوع ✅" if st.session_state.get("mydata_loaded") else "لسه"))
         _c2.metric("أصناف المخزون", f"{len(_ms):,}" if _ms is not None and len(_ms) else "—")
-        _c3.metric("سجل الأسعار", "فيه ✅" if st.session_state.get("mydata_history") is not None and len(st.session_state["mydata_history"]) else "—")
+        _c3.metric("سجل الأسعار", "فيه ✅" if _md_lazy("history") is not None and len(_md_lazy("history")) else "—")
         _c1.button("📁 افتح بياناتي", key="kpi_data", use_container_width=True, on_click=_go, args=("data",))
         _c2.button("📦 افتح المخزون", key="kpi_stock", use_container_width=True, on_click=_go, args=("stock",))
         _c3.button("📜 افتح سجل الأسعار", key="kpi_hist", use_container_width=True, on_click=_go, args=("tools",))
@@ -1865,7 +1906,7 @@ if _page == "home":
             try:
                 _ws = weekly_summary(
                     stock=st.session_state.get("mydata_stock"),
-                    history=st.session_state.get("mydata_history"),
+                    history=_md_lazy("history"),
                     batches=st.session_state.get("mydata_batches"),
                     orders=st.session_state.get("mydata_orders"),
                     controlled=st.session_state.get("mydata_controlled"),
@@ -1904,7 +1945,16 @@ if _page == "data":
         if not _valid:
             st.error(_validation_error)
             st.stop()
-        md = load_my_data(myf)
+        _raw_up = myf.getvalue()
+        md = load_my_data(io.BytesIO(_raw_up), only=tuple(k for k in MYDATA_SHEETS if k not in _LAZY_KEYS) + ("offer_log", "counts", "custret", "qrel"))
+        try:
+            _xl_names = set(pd.ExcelFile(io.BytesIO(_raw_up)).sheet_names)
+        except Exception:
+            _xl_names = set()
+        for _dk in _LAZY_KEYS:
+            if MYDATA_SHEETS[_dk] in _xl_names:
+                md[_dk] = _LazySheet(_dk)
+        st.session_state["mydata_raw"] = _raw_up
         _merge_md(md)
         st.session_state["mydata_loaded"] = (myf.name, content_digest(myf.getvalue().hex()))
         st.session_state["import_issues"] = [("high", t_) for t_ in format_drift(md)] + inspect_import(md)
@@ -2077,7 +2127,15 @@ if _page == "data":
                         if not _valid:
                             st.error(_validation_error)
                             st.stop()
-                        _md2 = load_my_data(_ior.BytesIO(_restore_raw))
+                        _md2 = load_my_data(_ior.BytesIO(_restore_raw), only=tuple(k for k in MYDATA_SHEETS if k not in _LAZY_KEYS) + ("offer_log", "counts", "custret", "qrel"))
+                        try:
+                            _xl2_names = set(pd.ExcelFile(_ior.BytesIO(_restore_raw)).sheet_names)
+                        except Exception:
+                            _xl2_names = set()
+                        for _dk2 in _LAZY_KEYS:
+                            if MYDATA_SHEETS[_dk2] in _xl2_names:
+                                _md2[_dk2] = _LazySheet(_dk2)
+                        st.session_state["mydata_raw"] = _restore_raw
                         _merge_md(_md2)
                         st.session_state["mydata_saved_fp"] = _mydata_fp()
                         st.session_state["cloud_row"] = _row2
@@ -2155,7 +2213,7 @@ if _page == "data":
     if "obuyer_in" not in st.session_state: st.session_state["obuyer_in"] = str(_ms.get("buyer", ""))
     if _dsub == "📊 تحليلات الموردين":
         st.subheader("تحليلات الموردين (من سجل عروضك)")
-        _hst = st.session_state.get("mydata_history")
+        _hst = _md_lazy("history")
         _ss = supplier_stats(_hst)
         if _ss.empty:
             st.caption("مفيش عروض مسجلة في سجل الأسعار لسه. كل ما تضيف عروض موردين، التحليلات دي بتتملى لوحدها.")
@@ -2413,7 +2471,7 @@ if _page == "stock":
                 ra = reorder_alert(stock_df, lead, safety, days)
                 if "الصنف" in ra.columns and st.session_state.get("mydata_batches") is not None:
                     ra["الصلاحية"] = ra["الصنف"].map(lambda x: expiry_badge(x).strip())
-                _ptf = price_trend_flags(st.session_state.get("mydata_history"))
+                _ptf = price_trend_flags(_md_lazy("history"))
                 if _ptf and "الصنف" in ra.columns:
                     ra["🧠 تنبيه السعر"] = ra["الصنف"].map(lambda x: _ptf.get(_canon_fast(x), ""))
                     _nup = int((ra["🧠 تنبيه السعر"] == "⬆ زاد").sum())
@@ -2558,7 +2616,7 @@ if _page == "stock":
                                 st.caption("دي مسودات بس: التطبيق مبيبعتش لأي مورد. انسخها وابعتها بنفسك بعد ما تراجع.")
                 if not so.empty and "الصنف" in so.columns and st.session_state.get("mydata_batches") is not None:
                     so["الصلاحية"] = so["الصنف"].map(lambda x: expiry_badge(x).strip())
-                _ptf2 = price_trend_flags(st.session_state.get("mydata_history"))
+                _ptf2 = price_trend_flags(_md_lazy("history"))
                 if not so.empty and _ptf2 and "الصنف" in so.columns:
                     so["🧠 تنبيه السعر"] = so["الصنف"].map(lambda x: _ptf2.get(_canon_fast(x), ""))
                     _nup2 = int((so["🧠 تنبيه السعر"] == "⬆ زاد").sum())
@@ -3087,7 +3145,7 @@ if _page == "offers":
                 st.session_state["md_salt"] = st.session_state.get("md_salt", 0) + 1
                 st.session_state["learned_from"] = _lk
                 st.success(f"اتعلّم أساسي تقديري لـ {len(_smp)} صنف من {sum(len(v['bases']) for v in _smp.values())} سطر عرض (لكل صنف لوحده، تقديري من ملفاتك، بيتحفظ في بياناتي.xlsx لما تحمّله).")
-        _hst = st.session_state.get("mydata_history")
+        _hst = _md_lazy("history")
         _hstats = history_price_stats(_hst, list(cmp_["الصنف"])) if _hst is not None and len(_hst) else {}
         if _hstats:
             cmp_["آخر صافي في السجل"] = cmp_["الصنف"].map(lambda x: _hstats.get(x, {}).get("last"))
@@ -3130,7 +3188,7 @@ if _page == "offers":
             cmp_ = cmp_[_cols[:_at] + ["سعر الجمهور", "سعر الصيدلي التقديري (متعلم)", "تخمين تقريبي (متوسط الشركة)", "هامشك عن سعر الجمهور %"] + _cols[_at:]]
             if _idf is not None and len(_idf):
                 st.caption("«سعر الصيدلي التقديري (متعلم)» = سعر الجمهور ناقص أساسي الصنف نفسه المتعلم من فواتيرك وعروضك. «تخمين تقريبي» للأصناف اللي مش متعلمة، من متوسط أساسي شركتها — تخمين أولي بعيد عن الدقة، مش سعر رسمي.")
-        _ref = st.session_state.get("mydata_reference")
+        _ref = _md_lazy("reference")
         if _ref is not None and len(_ref) and "الصنف" in cmp_.columns:
             if "ref_index" not in st.session_state:
                 st.session_state["ref_index"] = reference_index(_ref)
@@ -3144,10 +3202,10 @@ if _page == "offers":
             st.caption("أعمدة «فارما أوفرسيز» مرجع من حسابك على الموقع: سعر الجمهور وسعر الصيدلي والأساسي (تقديري غالبًا - درجة الثقة في صفحة المرجع في ملفك).")
         if "الصنف" in cmp_.columns and st.session_state.get("mydata_batches") is not None:
             cmp_["تنبيه الصلاحية"] = cmp_["الصنف"].map(lambda x: expiry_badge(x).strip())
-        _ptf3 = price_trend_flags(st.session_state.get("mydata_history"))
+        _ptf3 = price_trend_flags(_md_lazy("history"))
         if _ptf3 and "الصنف" in cmp_.columns:
             cmp_["🧠 اتجاه السعر (آخر تغيّر)"] = cmp_["الصنف"].map(lambda x: _ptf3.get(_canon_fast(x), ""))
-        _ocn46 = offer_cycle_notes(st.session_state.get("mydata_history"))
+        _ocn46 = offer_cycle_notes(_md_lazy("history"))
         if _ocn46 and "الصنف" in cmp_.columns:
             cmp_["🧠 نمط السعر (من سجلك)"] = cmp_["الصنف"].map(lambda x: _ocn46.get(_canon_fast(x), ""))
         st.subheader("المقارنة")
@@ -3250,7 +3308,7 @@ if _page == "offers":
             try:
                 import datetime as _dt
                 _rows = [dict(r, date=_dt.date.today()) for r in offers]
-                _hist = st.session_state.get("mydata_history")
+                _hist = _md_lazy("history")
                 _before = len(_hist) if _hist is not None else 0
                 _merged = update_price_history(_hist, _rows)
                 st.session_state["mydata_history"] = _merged
@@ -3748,7 +3806,7 @@ if _page == "tools":
                 st.caption("المصادر: " + " · ".join(_mi["sources"]))
         st.markdown("**🧠 من سجلك**")
         _ld = int((st.session_state.get("mydata_settings") or {}).get("lead_days") or 7)
-        _an = anticipation_notes(st.session_state.get("mydata_stock"), st.session_state.get("mydata_history"), st.session_state.get("mydata_batches"), lead_days=_ld)
+        _an = anticipation_notes(st.session_state.get("mydata_stock"), _md_lazy("history"), st.session_state.get("mydata_batches"), lead_days=_ld)
         if _an:
             for _ic, _tx in _an:
                 st.markdown(f"- {_ic} {_tx}")
@@ -3786,7 +3844,7 @@ if _page == "tools":
                         st.success("اتسجل ✅ — حمّل «بياناتي.xlsx» من صفحة التحميل علشان يتحفظ عندك على الجهاز.")
                         st.rerun()
     if _tsub == "💹 تغيرات الأسعار":
-        _ph = st.session_state.get("mydata_history")
+        _ph = _md_lazy("history")
         if _ph is None or not len(_ph):
             st.info("لسه مفيش سجل أسعار. حدّث السجل من قسم ٣ (عروض الموردين) أو ارفع بياناتي.xlsx فيها سجل.")
         else:
@@ -3916,7 +3974,7 @@ if _page == "tools":
             else:
                 st.session_state["studio_draft"] = draft_market_pulse(_rows, _cov, top_n=_topn)
         if st.button("📈 جهّز مسودة تحركات الأسعار", key="studio_pm_go", use_container_width=True):
-            _up, _dn = price_moves_data(st.session_state.get("mydata_history"), top_n=_topn)
+            _up, _dn = price_moves_data(_md_lazy("history"), top_n=_topn)
             _t = draft_price_moves(_up, _dn)
             if not _t:
                 st.session_state.pop("studio_draft", None)
@@ -4015,7 +4073,7 @@ if _page == "tools":
                 st.info("الصق شات جديد، أو فعّل الشات التجريبي، أو ارفع ملف السجل.")
             else:
                 try:
-                    hist = pd.read_excel(histf) if histf else st.session_state.get("mydata_history")
+                    hist = pd.read_excel(histf) if histf else _md_lazy("history")
                     rows = parse_whatsapp_dated(text, suph.strip() or "المورد") if text else []
                     if text and not rows:
                         st.error("ما قدرتش أقرا أي أسعار من الشات. لازم كل سطر فيه سعر يكون معاه كلمة جنيه.")
@@ -4157,7 +4215,7 @@ if _page == "search":
             _pp = find_public_row(_row['name'], st.session_state["pub_index"])
             if _pp and _pp[0]:
                 st.write(f"سعر الجمهور الرسمي: **{_pp[0]} ج** ({_pp[1]})")
-        _ref = st.session_state.get("mydata_reference")
+        _ref = _md_lazy("reference")
         if _ref is not None and len(_ref):
             if "ref_search" not in st.session_state:
                 st.session_state["ref_search"] = reference_search_cache(_ref)
@@ -4259,14 +4317,14 @@ if _page == "ask":
         _sent = st.form_submit_button("💬 اسأل", use_container_width=True, type="primary")
     if _sent and _q.strip():
         _intent, _qq = parse_ask(_q)
-        _sm = ask_smart(_q, stock=st.session_state.get("mydata_stock"), history=st.session_state.get("mydata_history"),
+        _sm = ask_smart(_q, stock=st.session_state.get("mydata_stock"), history=_md_lazy("history"),
                         recv=st.session_state.get("mydata_recv"), batches=st.session_state.get("mydata_batches"),
                         chain=st.session_state.get("mydata_chain"),
                         lead_days=int(st.session_state.get("lead_in", 7)), safety_days=int(st.session_state.get("safety_in", 7)),
                         sales_inv=st.session_state.get("mydata_sales_inv"))
         _head, _lines, _sug = _sm if _sm is not None else ask_card(_intent, _qq,
                                        stock=st.session_state.get("mydata_stock"),
-                                       history=st.session_state.get("mydata_history"),
+                                       history=_md_lazy("history"),
                                        reasons=st.session_state.get("mydata_reasons"),
                                        recv=st.session_state.get("mydata_recv"),
                                        item_disc=st.session_state.get("mydata_item_disc"))
@@ -4361,7 +4419,7 @@ if _page == "sales":
         _fqty = _f4.number_input("الكمية", min_value=0.0, value=0.0, step=1.0, key="inv_qty")
         _fprice = _f5.number_input("سعر البيع", min_value=0.0, value=0.0, step=0.25, key="inv_price")
         _fdisc = _f6.number_input("الخصم %", min_value=0.0, max_value=100.0, value=0.0, step=0.5, key="inv_disc")
-        _sugg = last_purchase_net(_fitem, st.session_state.get("mydata_history")) if _fitem.strip() else None
+        _sugg = last_purchase_net(_fitem, _md_lazy("history")) if _fitem.strip() else None
         _f7, _f8 = st.columns(2)
         _fcost = _f7.number_input("تكلفة الوحدة", min_value=0.0, value=float(_sugg or 0.0), step=0.25, key="inv_cost_" + str(_sugg))
         _fnote = _f8.text_input("ملاحظة (اختياري)", key="inv_note")
@@ -5118,4 +5176,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 178 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 179 · Streamlit {st.__version__}")

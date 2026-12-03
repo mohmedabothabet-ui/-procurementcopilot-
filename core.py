@@ -2076,12 +2076,13 @@ def apply_receiving_to_stock(stock, rows):
     return d, matched, unmatched
 
 
-def load_my_data(f):
+def load_my_data(f, only=None):
     """Read the unified بياناتي.xlsx workbook. Returns dict with keys:
     links (offer->stock mapping), history (DataFrame or None), suppliers (DataFrame or
     None), settings (dict of str->value). Missing sheets or an unreadable file give
     empty parts; this never raises."""
     out = {"links": {}, "history": None, "suppliers": None, "settings": {}, "discounts": None, "public": None, "public_src": None, "item_disc": None, "reference": None, "stock": None, "batches": None, "returns": None, "cofix": None, "approved": None, "orders": None, "announcements": None, "controlled": None, "recv": None, "ibarc": None, "reasons": None, "chain": None, "audit": None, "holds": None, "salesh": None, "sales_inv": None, "trips": None, "routes": None, "storage": None, "templog": None, "dispatch": None}
+    def _want(k): return only is None or k in only
     if isinstance(f, (bytes, bytearray)):
         f = io.BytesIO(f)
     try:
@@ -2090,134 +2091,134 @@ def load_my_data(f):
         return out
     names = set(xl.sheet_names)
     try:
-        if MYDATA_SHEETS["links"] in names:
+        if MYDATA_SHEETS["links"] in names and _want("links"):
             out["links"] = df_to_links(pd.read_excel(xl, MYDATA_SHEETS["links"]))
-        if MYDATA_SHEETS["history"] in names:
+        if MYDATA_SHEETS["history"] in names and _want("history"):
             h = pd.read_excel(xl, MYDATA_SHEETS["history"])
             if not h.empty and all(c in h.columns for c in HIST_COLS):
                 out["history"] = h[HIST_COLS]
-        if MYDATA_SHEETS["discounts"] in names:
+        if MYDATA_SHEETS["discounts"] in names and _want("discounts"):
             dd = pd.read_excel(xl, MYDATA_SHEETS["discounts"])
             dd = fix_discounts(dd)
             if not dd.empty:
                 out["discounts"] = dd
-        if MYDATA_SHEETS["public"] in names:
+        if MYDATA_SHEETS["public"] in names and _want("public"):
             pp = fix_public(pd.read_excel(xl, MYDATA_SHEETS["public"]))
             if not pp.empty:
                 out["public"] = pp
-        if MYDATA_SHEETS["public_src"] in names:
+        if MYDATA_SHEETS["public_src"] in names and _want("public_src"):
             ps = pd.read_excel(xl, MYDATA_SHEETS["public_src"])
             if not ps.empty:
                 out["public_src"] = ps
-        if MYDATA_SHEETS["item_disc"] in names:
+        if MYDATA_SHEETS["item_disc"] in names and _want("item_disc"):
             idf = fix_item_learned(pd.read_excel(xl, MYDATA_SHEETS["item_disc"]))
             if not idf.empty:
                 out["item_disc"] = idf
-        if MYDATA_SHEETS["stock"] in names:
+        if MYDATA_SHEETS["stock"] in names and _want("stock"):
             out["stock"] = fix_stock_sheet(pd.read_excel(xl, MYDATA_SHEETS["stock"]))
-        if MYDATA_SHEETS["batches"] in names:
+        if MYDATA_SHEETS["batches"] in names and _want("batches"):
             out["batches"] = fix_batch_sheet(pd.read_excel(xl, MYDATA_SHEETS["batches"]))
-        if MYDATA_SHEETS["returns"] in names:
+        if MYDATA_SHEETS["returns"] in names and _want("returns"):
             out["returns"] = fix_returns_sheet(pd.read_excel(xl, MYDATA_SHEETS["returns"]))
-        if MYDATA_SHEETS["cofix"] in names:
+        if MYDATA_SHEETS["cofix"] in names and _want("cofix"):
             cf = fix_cofix(pd.read_excel(xl, MYDATA_SHEETS["cofix"]))
             if not cf.empty:
                 out["cofix"] = cf
-        if MYDATA_SHEETS["approved"] in names:
+        if MYDATA_SHEETS["approved"] in names and _want("approved"):
             ap = fix_approved(pd.read_excel(xl, MYDATA_SHEETS["approved"]))
             if not ap.empty:
                 out["approved"] = ap
-        if MYDATA_SHEETS["orders"] in names:
+        if MYDATA_SHEETS["orders"] in names and _want("orders"):
             od = fix_orders(pd.read_excel(xl, MYDATA_SHEETS["orders"]))
             if not od.empty:
                 out["orders"] = od
-        if MYDATA_SHEETS["announcements"] in names:
+        if MYDATA_SHEETS["announcements"] in names and _want("announcements"):
             an = fix_announcements(pd.read_excel(xl, MYDATA_SHEETS["announcements"]))
             if not an.empty:
                 out["announcements"] = an
-        if MYDATA_SHEETS["controlled"] in names:
+        if MYDATA_SHEETS["controlled"] in names and _want("controlled"):
             cs = fix_controlled(pd.read_excel(xl, MYDATA_SHEETS["controlled"]))
             if not cs.empty:
                 out["controlled"] = cs
-        if MYDATA_SHEETS["recv"] in names:
+        if MYDATA_SHEETS["recv"] in names and _want("recv"):
             rv = fix_recv(pd.read_excel(xl, MYDATA_SHEETS["recv"]))
             if not rv.empty:
                 out["recv"] = rv
-        if MYDATA_SHEETS["ibarc"] in names:
+        if MYDATA_SHEETS["ibarc"] in names and _want("ibarc"):
             ib = fix_ibarc(pd.read_excel(xl, MYDATA_SHEETS["ibarc"]))
             if not ib.empty:
                 out["ibarc"] = ib
-        if MYDATA_SHEETS["reasons"] in names:
+        if MYDATA_SHEETS["reasons"] in names and _want("reasons"):
             rz = fix_reasons(pd.read_excel(xl, MYDATA_SHEETS["reasons"]))
             if not rz.empty:
                 out["reasons"] = rz
-        if MYDATA_SHEETS["offer_log"] in names:
+        if MYDATA_SHEETS["offer_log"] in names and _want("offer_log"):
             ol = fix_offer_log(pd.read_excel(xl, MYDATA_SHEETS["offer_log"]))
             if not ol.empty:
                 out["offer_log"] = ol
-        if MYDATA_SHEETS["counts"] in names:
+        if MYDATA_SHEETS["counts"] in names and _want("counts"):
             cn = fix_counts(pd.read_excel(xl, MYDATA_SHEETS["counts"]))
             if not cn.empty:
                 out["counts"] = cn
-        if MYDATA_SHEETS["chain"] in names:
+        if MYDATA_SHEETS["chain"] in names and _want("chain"):
             ch = fix_chain(pd.read_excel(xl, MYDATA_SHEETS["chain"]))
             if not ch.empty:
                 out["chain"] = ch
-        if MYDATA_SHEETS["salesh"] in names:
+        if MYDATA_SHEETS["salesh"] in names and _want("salesh"):
             sh_ = fix_sales_hist(pd.read_excel(xl, MYDATA_SHEETS["salesh"]))
             if not sh_.empty:
                 out["salesh"] = sh_
-        if MYDATA_SHEETS["sales_inv"] in names:
+        if MYDATA_SHEETS["sales_inv"] in names and _want("sales_inv"):
             si = fix_sales_inv(pd.read_excel(xl, MYDATA_SHEETS["sales_inv"]))
             if not si.empty:
                 out["sales_inv"] = si
-        if MYDATA_SHEETS["trips"] in names:
+        if MYDATA_SHEETS["trips"] in names and _want("trips"):
             tr = fix_trips(pd.read_excel(xl, MYDATA_SHEETS["trips"]))
             if not tr.empty:
                 out["trips"] = tr
-        if MYDATA_SHEETS["routes"] in names:
+        if MYDATA_SHEETS["routes"] in names and _want("routes"):
             rt = fix_routes(pd.read_excel(xl, MYDATA_SHEETS["routes"]))
             if not rt.empty:
                 out["routes"] = rt
-        if MYDATA_SHEETS["storage"] in names:
+        if MYDATA_SHEETS["storage"] in names and _want("storage"):
             stg = fix_storage(pd.read_excel(xl, MYDATA_SHEETS["storage"]))
             if not stg.empty:
                 out["storage"] = stg
-        if MYDATA_SHEETS["templog"] in names:
+        if MYDATA_SHEETS["templog"] in names and _want("templog"):
             tl = fix_templog(pd.read_excel(xl, MYDATA_SHEETS["templog"]))
             if not tl.empty:
                 out["templog"] = tl
-        if MYDATA_SHEETS["dispatch"] in names:
+        if MYDATA_SHEETS["dispatch"] in names and _want("dispatch"):
             dp = fix_dispatch(pd.read_excel(xl, MYDATA_SHEETS["dispatch"]))
             if not dp.empty:
                 out["dispatch"] = dp
-        if MYDATA_SHEETS["custret"] in names:
+        if MYDATA_SHEETS["custret"] in names and _want("custret"):
             crd = fix_custreturns(pd.read_excel(xl, MYDATA_SHEETS["custret"]))
             if not crd.empty:
                 out["custret"] = crd
-        if MYDATA_SHEETS["qrel"] in names:
+        if MYDATA_SHEETS["qrel"] in names and _want("qrel"):
             qr = fix_qrel(pd.read_excel(xl, MYDATA_SHEETS["qrel"]))
             if not qr.empty:
                 out["qrel"] = qr
-        if MYDATA_SHEETS["holds"] in names:
+        if MYDATA_SHEETS["holds"] in names and _want("holds"):
             hd = fix_holds(pd.read_excel(xl, MYDATA_SHEETS["holds"]))
             if not hd.empty:
                 out["holds"] = hd
-        if MYDATA_SHEETS["audit"] in names:
+        if MYDATA_SHEETS["audit"] in names and _want("audit"):
             au = fix_audit(pd.read_excel(xl, MYDATA_SHEETS["audit"]))
             if not au.empty:
                 out["audit"] = au
-        if MYDATA_SHEETS["reference"] in names:
+        if MYDATA_SHEETS["reference"] in names and _want("reference"):
             rf = fix_reference(pd.read_excel(xl, MYDATA_SHEETS["reference"]))
             if not rf.empty:
                 out["reference"] = rf
-        if MYDATA_SHEETS["suppliers"] in names:
+        if MYDATA_SHEETS["suppliers"] in names and _want("suppliers"):
             s = pd.read_excel(xl, MYDATA_SHEETS["suppliers"])
             if not s.empty and len(s.columns) >= 2:
                 s = s.iloc[:, :2]
                 s.columns = SUPPLIER_COLS
                 out["suppliers"] = s.dropna(how="all").reset_index(drop=True)
-        if MYDATA_SHEETS["settings"] in names:
+        if MYDATA_SHEETS["settings"] in names and _want("settings"):
             st_df = pd.read_excel(xl, MYDATA_SHEETS["settings"])
             if len(st_df.columns) >= 2:
                 out["settings"] = {str(k).strip(): v for k, v in zip(st_df.iloc[:, 0], st_df.iloc[:, 1])
@@ -2226,6 +2227,14 @@ def load_my_data(f):
         pass
     return out
 
+
+def _xlsx_engine():
+    """يفضل xlsxwriter (أسرع ~22% في بناء الملف) ويرجع لـ openpyxl لو مش موجود (v179)."""
+    try:
+        import xlsxwriter  # noqa: F401
+        return "xlsxwriter"
+    except Exception:
+        return "openpyxl"
 
 def build_my_data(links=None, history=None, suppliers=None, settings=None, discounts=None, public=None, public_src=None, item_disc=None, reference=None, stock=None, batches=None, returns=None, cofix=None, approved=None, orders=None, announcements=None, controlled=None, recv=None, ibarc=None, reasons=None, offer_log=None, counts=None, chain=None, audit=None, holds=None, salesh=None, sales_inv=None, trips=None, routes=None, storage=None, templog=None, dispatch=None, custret=None, qrel=None):
     """Serialize the unified workbook to xlsx bytes. Empty parts become header-only
@@ -2237,7 +2246,7 @@ def build_my_data(links=None, history=None, suppliers=None, settings=None, disco
                           columns=SETTINGS_COLS)
     disc_df = fix_discounts(discounts)
     b = io.BytesIO()
-    with pd.ExcelWriter(b, engine="openpyxl") as w:
+    with pd.ExcelWriter(b, engine=_xlsx_engine()) as w:
         links_df.to_excel(w, sheet_name=MYDATA_SHEETS["links"], index=False)
         hist_df.to_excel(w, sheet_name=MYDATA_SHEETS["history"], index=False)
         sup_df.to_excel(w, sheet_name=MYDATA_SHEETS["suppliers"], index=False)
@@ -3258,7 +3267,7 @@ def orders_to_xlsx(orders):
     """Serialize the orders tracker to xlsx bytes for download. Never raises."""
     df = fix_orders(orders)
     b = io.BytesIO()
-    with pd.ExcelWriter(b, engine="openpyxl") as w:
+    with pd.ExcelWriter(b, engine=_xlsx_engine()) as w:
         df.to_excel(w, sheet_name=MYDATA_SHEETS["orders"], index=False)
     return b.getvalue()
 
@@ -3356,7 +3365,7 @@ def suggested_order_xlsx(so):
                 d[c] = pd.NA
         b = io.BytesIO()
         used = set()
-        with pd.ExcelWriter(b, engine="openpyxl") as w:
+        with pd.ExcelWriter(b, engine=_xlsx_engine()) as w:
             summ = d.groupby(d["الشركة"].replace("", "بدون شركة"), dropna=False).agg(
                 **{"عدد الأصناف": ("الصنف", "count"),
                    "قيمة مقترحة": ("قيمة مقترحة", "sum")}).reset_index().rename(
@@ -4595,7 +4604,7 @@ def rep_discount_cap(settings):
     except (TypeError, ValueError):
         return 10.0
 
-BUILD_ID = "178"
+BUILD_ID = "179"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
