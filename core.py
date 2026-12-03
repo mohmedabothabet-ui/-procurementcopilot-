@@ -7887,7 +7887,7 @@ def _orga_decode_val(v):
 
 def _orga_decode_df(d):
     for c in d.columns:
-        if d[c].dtype == object:
+        if d[c].dtype == object or pd.api.types.is_string_dtype(d[c]):   # pandas 3 بيطلع الأعمدة النصية str dtype مش object
             d[c] = d[c].map(_orga_decode_val)
     return d
 
