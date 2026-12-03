@@ -279,6 +279,22 @@ _FTIPS = {
  "المسافة من مكانك (كم)": "المسافة بالكيلو من مكانك للمكان ده. حاسبة الرحلة بتستخدمها.",
  "العميل": "اسم عميل البيع (صيدلية أو مخزن بتوزع له). سجّله مرة وبعدين اختاره من القايمة.",
  "القناة": "طريقة البيع: بالمنطقة، بالمندوب، نقدي، أو آجل. الآجل بيتفحص ضد حد ائتمان العميل.",
+ "من": "مدينة بداية الرحلة (مكان شراء البضاعة). اخترها من قائمة مدن مصر الجاهزة.",
+ "إلى": "مدينة نهاية الرحلة (مكان البيع). المسافة بين المدينتين بتتملى تقريبية وتقدر تعدلها.",
+ "المسافة كم (تقدير - عدلها على الواقع)": "مسافة الرحلة بالكيلو. بتتملى تلقائي (تقدير) من جدول المدن — عدلها مرة على الواقع وبتتثبت.",
+ "قيمة البضاعة (تكلفة الشراء، ج.م)": "إجمالي تكلفة البضاعة الرايحة في الرحلة من ملفك بعد الخصومات والبونص.",
+ "قيمة البيع المتوقعة (ج.م)": "الإجمالي اللي متوقع تبيع بيه بضاعة الرحلة. الحاسبة بتقارنه بكل التكاليف.",
+ "تكلفة المندوب (يومية أو عمولة، ج.م)": "تكلفة المندوب للرحلة دي: يومية ثابتة أو عمولتك المحسوبة، بالجنيه.",
+ "مصاريف الطريق (تحميل وتفريغ ورسوم، ج.م)": "أي مصاريف طريق تانية: تحميل وتفريغ، كارتة، رسوم.",
+ "وسيلة النقل للرحلة": "اختار عربية من اللي سجلتها فوق فتتحسب تكلفتها من تكلفة الكيلو، أو اكتب مبلغ ثابت.",
+ "استهلاك العربية (كم/لتر)": "كيلومتر لكل لتر بنزين. سيبه صفر لو تكلفة الكيلو بتاعتك شاملة البنزين.",
+ "سعر اللتر (ج.م)": "سعر لتر البنزين الحالي اللي بتحسب بيه.",
+ "إجمالي التكاليف الشهرية الثابتة (ج.م)": "مرتبات وإيجار ونفقات ثابتة في الشهر كله — بتوزع نصيب منها على الرحلة (تقدير).",
+ "عدد الرحلات في الشهر": "عدد رحلاتك التقريبي في الشهر — التكاليف الثابتة بتتوزع عليه.",
+ "مبيعات الشهر المتوقعة (ج.م)": "إجمالي مبيعاتك في الشهر — التكاليف الثابتة بتوزع بنسبة قيمة الرحلة منها.",
+ "المكسب المطلوب من الرحلة (ج.م)": "أقل مكسب تقبله من الرحلة. سعر التعادل بيضيفه على التكاليف.",
+ "تكلفة العربية (مبلغ ثابت، ج.م)": "تكلفة عربية الرحلة كمبلغ ثابت لو مش مسجلها في وسائل النقل فوق.",
+ "طريقة التوزيع": "إزاي يتوزع نصيب التكاليف الثابتة على الرحلة: على عدد الرحلات في الشهر، أو على نسبة قيمة الرحلة من مبيعات الشهر. الاتنين تقدير.",
  "سعر البيع": "سعر القطعة اللي بتبيع بيها قبل الخصم. التطبيق يحذرك لو تحت تكلفتك المسجلة.",
  "الخصم %": "خصم على سطر الفاتورة. لو أكبر من سقف المندوب هيظهر تحذير.",
  "تكلفة الوحدة": "تكلفة شراء القطعة. بتتملى لوحدها من آخر شراء مسجل لو موجود، وعدّلها براحتك.",
@@ -407,7 +423,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 167 - فواتير البيع بالقنوات والهامش وحدود الائتمان"
+_VB_TXT = "✨ نسخة 168 - حاسبة الرحلة من و إلى وسجل الرحلات"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -1078,6 +1094,7 @@ def _mydata_dl_bytes():
             holds=st.session_state.get("mydata_holds"),
             salesh=st.session_state.get("mydata_salesh"),
             sales_inv=st.session_state.get("mydata_sales_inv"),
+            trips=st.session_state.get("mydata_trips"),
             settings=_settings_out())
         st.session_state["mydata_dl_fp"] = _fp
     return st.session_state["mydata_dl_bytes"]
@@ -1090,7 +1107,7 @@ def _merge_md(md):
                       ("reference", True), ("stock", False), ("batches", False), ("returns", False),
                       ("cofix", False), ("approved", False), ("orders", False), ("announcements", False),
                       ("controlled", False), ("recv", False), ("ibarc", False), ("reasons", False),
-                      ("offer_log", False), ("counts", False), ("chain", False), ("audit", False), ("holds", False), ("salesh", False), ("sales_inv", False)):
+                      ("offer_log", False), ("counts", False), ("chain", False), ("audit", False), ("holds", False), ("salesh", False), ("sales_inv", False), ("trips", False)):
         st.session_state["mydata_" + _k] = md.get(_k)
         if _salt:
             st.session_state["md_salt"] = st.session_state.get("md_salt", 0) + 1
@@ -1171,6 +1188,12 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("168", "حاسبة الرحلة من و إلى وسجل الرحلات", [
+        "🧮 حاسبة الرحلة في صفحة التوزيع: من و إلى من قائمة مدن مصر، والمسافة بتتملى تقريبية (تقدير) وتقدر تعدلها.",
+        "💵 بتحسب صافي مكسب أو خسارة الرحلة بعد البضاعة والمندوب والعربية والبنزين ومصاريف الطريق ونصيب التكاليف الثابتة (المرتبات والإيجار، بطريقتين للتوزيع — تقدير).",
+        "⚖️ سعر التعادل: أقل قيمة بيع تغطي كل التكاليف والمكسب المطلوب، ومقارنة الاتجاهين رايح جاي.",
+        "🗂️ سجل رحلات محفوظ في ملف بياناتي المحدّث: كل رحلة بتفاصيلها ونتيجتها، وإجماليات وعدد الرحلات الخسرانة.",
+    ]),
     ("167", "فواتير البيع بالقنوات والهامش وحدود الائتمان", [
         "🧾 فواتير البيع في صفحة البيع: سجّل سطور الفاتورة بالعميل والقناة (بالمنطقة، بالمندوب، نقدي، آجل) والصنف والكمية والسعر والخصم. بتتحفظ في ملف بياناتي المحدّث.",
         "💰 هامش كل سطر بيتحسب من تكلفة الوحدة، اللي بتتملى لوحدها من آخر شراء مسجل للصنف. مفيش تكلفة مسجلة يبقى الهامش فاضي، مش تخمين.",
@@ -4120,7 +4143,7 @@ if _page == "sales":
         _m1, _m2 = st.columns(2)
         _m1.metric("إجمالي المبيعات المسجلة", f"{_tot:,.2f} ج.م")
         _m2.metric("إجمالي الهامش (للسطور اللي ليها تكلفة)", f"{_mg:,.2f} ج.م")
-    st.info("جاي في الإصدار الجاي: حاسبة الرحلة (من و إلى) — مكسب أو خسارة البضاعة الرايحة لأي منطقة بعد المندوب والعربية والبنزين والمرتبات والإيجار.")
+    st.info("موجود دلوقتي في صفحة التوزيع: حاسبة الرحلة (من و إلى) وسجل الرحلات. وجاي في الإصدار الجاي: خطوط التوزيع المتكررة وتقارير البيع.")
 
 if _page == "dist":
     page_chip("🚚", "التوزيع", "وسائل النقل والأماكن والمسافات", "#1e40af", "#60a5fa")
@@ -4164,7 +4187,102 @@ if _page == "dist":
                 st.rerun()
             else:
                 st.warning("اكتب اسم المكان الأول.")
-    st.info("جاي في الإصدار الجاي: حاسبة الرحلة (من و إلى) — مكسب أو خسارة البضاعة الرايحة لأي منطقة بعد المندوب والعربية والبنزين والمرتبات والإيجار، وسجل رحلات محفوظ في ملفك.")
+    st.subheader("🧮 حاسبة الرحلة (من و إلى)")
+    st.caption("احسب مكسب أو خسارة الرحلة قبل ما تتحرك. المسافة بتتملى تقريبية (تقدير) من جدول المدن وتقدر تعدلها، وأي رقم مش متسجل عندك بتكتبه بنفسك — التطبيق مش بيخمّن.")
+    _cities = city_list()
+    _tc1, _tc2 = st.columns(2)
+    _tfrom = _tc1.selectbox("من", _cities, index=_cities.index("منيا القمح") if "منيا القمح" in _cities else 0, key="trip_from")
+    _tto = _tc2.selectbox("إلى", _cities, index=min(1, len(_cities)-1), key="trip_to")
+    _dkm = city_distance(_tfrom, _tto)
+    _tkm = st.number_input("المسافة كم (تقدير - عدلها على الواقع)", min_value=0.0, max_value=3000.0,
+                           value=float(_dkm if _dkm is not None else 0.0), step=5.0, key=f"trip_km_{_tfrom}_{_tto}")
+    _tg1, _tg2 = st.columns(2)
+    _tg_cost = _tg1.number_input("قيمة البضاعة (تكلفة الشراء، ج.م)", min_value=0.0, value=0.0, step=100.0, key="trip_goods")
+    _tg_rev = _tg2.number_input("قيمة البيع المتوقعة (ج.م)", min_value=0.0, value=0.0, step=100.0, key="trip_rev")
+    _tc3, _tc4 = st.columns(2)
+    _trep = _tc3.number_input("تكلفة المندوب (يومية أو عمولة، ج.م)", min_value=0.0, value=0.0, step=10.0, key="trip_rep")
+    _troad = _tc4.number_input("مصاريف الطريق (تحميل وتفريغ ورسوم، ج.م)", min_value=0.0, value=0.0, step=10.0, key="trip_road")
+    _vhs = get_vehicles(_set)
+    _vh_names = ["مبلغ ثابت / بدون عربية"] + [v["name"] for v in _vhs]
+    _tvh = st.selectbox("وسيلة النقل للرحلة", _vh_names, key="trip_veh")
+    _tveh = 0.0
+    if _tvh != _vh_names[0]:
+        _vsel = next((v for v in _vhs if v["name"] == _tvh), None)
+        _tveh = round(_tkm * float(_vsel["cost_km"]), 2) if _vsel else 0.0
+        st.caption(f"تكلفة العربية محسوبة من إعداداتك: {_tkm:g} كم × {_vsel['cost_km']:g} ج.م = {_tveh:,.2f} ج.م (تقدير من تكلفة الكيلو بتاعتك).")
+    else:
+        _tveh = st.number_input("تكلفة العربية (مبلغ ثابت، ج.م)", min_value=0.0, value=0.0, step=10.0, key="trip_veh_fixed")
+    with st.expander("⛽ البنزين (اختياري - لو مش متضمن في تكلفة الكيلو)"):
+        _tf1, _tf2 = st.columns(2)
+        _tkpl = _tf1.number_input("استهلاك العربية (كم/لتر)", min_value=0.0, value=0.0, step=0.5, key="trip_kpl")
+        _tlp = _tf2.number_input("سعر اللتر (ج.م)", min_value=0.0, value=0.0, step=0.25, key="trip_lp")
+        _tfuel = fuel_cost(_tkm, _tkpl, _tlp) if (_tkpl and _tlp) else 0.0
+        if _tfuel:
+            st.caption(f"البنزين المحسوب: {_tfuel:,.2f} ج.م")
+        else:
+            _tfuel = 0.0
+            st.caption("سيبهم بصفر لو تكلفة الكيلو بتاعتك شاملة البنزين.")
+    with st.expander("🏠 نصيب الرحلة من التكاليف الثابتة (مرتبات وإيجار ونفقات - تقدير)"):
+        _tmf = st.number_input("إجمالي التكاليف الشهرية الثابتة (ج.م)", min_value=0.0, value=0.0, step=500.0, key="trip_mf")
+        _tway = st.radio("طريقة التوزيع", ["على عدد الرحلات في الشهر", "على نسبة الرحلة من مبيعات الشهر"], key="trip_way")
+        if _tway.startswith("على عدد"):
+            _ttpm = st.number_input("عدد الرحلات في الشهر", min_value=0.0, value=0.0, step=1.0, key="trip_tpm")
+            _tfix = fixed_share(_tmf, trips_per_month=_ttpm) or 0.0
+        else:
+            _tms = st.number_input("مبيعات الشهر المتوقعة (ج.م)", min_value=0.0, value=0.0, step=1000.0, key="trip_ms")
+            _tfix = fixed_share(_tmf, month_sales=_tms, trip_revenue=_tg_rev) or 0.0
+        if _tfix:
+            st.caption(f"نصيب الرحلة: {_tfix:,.2f} ج.م (تقدير)")
+    _trp = st.number_input("المكسب المطلوب من الرحلة (ج.م)", min_value=0.0, value=0.0, step=100.0, key="trip_reqprofit")
+    _res = trip_calc(_tg_cost, _tg_rev, rep_cost=_trep, vehicle_cost=_tveh, fuel=_tfuel,
+                     road=_troad, fixed=_tfix, required_profit=_trp)
+    if _tg_rev > 0 or _tg_cost > 0:
+        _r1, _r2, _r3 = st.columns(3)
+        _r1.metric("تكاليف الرحلة (من غير البضاعة)", f"{_res['تكاليف الرحلة']:,.2f} ج.م")
+        _r2.metric("التكلفة الكلية", f"{_res['التكلفة الكلية']:,.2f} ج.م")
+        _r3.metric("سعر التعادل (أقل بيع يغطي)", f"{_res['سعر التعادل']:,.2f} ج.م")
+        if _res["صافي الربح"] is not None:
+            _r4, _r5 = st.columns(2)
+            _r4.metric("صافي الربح", f"{_res['صافي الربح']:,.2f} ج.م")
+            _r5.metric("الهامش %", f"{_res['الهامش %']:g}%" if _res["الهامش %"] is not None else "-")
+            if _res["صافي الربح"] < 0:
+                st.error("الرحلة دي خسرانة بالأرقام دي — التكاليف أكلت أكتر من هامش البضاعة.")
+            elif not _res["حقق المطلوب"]:
+                st.warning("الرحلة رابحة بس لسه تحت المكسب المطلوب اللي حددته.")
+            else:
+                st.success("الرحلة رابحة ومحققة المكسب المطلوب.")
+        with st.expander("🔁 مقارنة الاتجاهين (نفس الأرقام بالعكس)"):
+            _res2 = trip_calc(_tg_cost, _tg_rev, rep_cost=_trep, vehicle_cost=_tveh, fuel=_tfuel,
+                              road=_troad, fixed=_tfix, required_profit=_trp)
+            st.caption(f"الاتجاه العكسي ({_tto} ← {_tfrom}) بنفس التكاليف: صافي {((_res2['صافي الربح'] or 0)):,.2f} ج.م. عدل الإدخالات لو الرجوع مختلف (بضاعة أقل أو فاضي).")
+        if st.button("💾 احفظ الرحلة في السجل", use_container_width=True, key="trip_save"):
+            import datetime as _dttrip
+            _tno = next_trip_no(st.session_state.get("mydata_trips"))
+            _rec = {"رقم الرحلة": _tno, "التاريخ": _dttrip.date.today().isoformat(), "من": _tfrom, "إلى": _tto,
+                    "المسافة كم": _tkm, "قيمة البضاعة": _tg_cost, "قيمة البيع المتوقعة": _tg_rev,
+                    "تكلفة المندوب": _trep, "تكلفة العربية": _tveh, "البنزين": _tfuel,
+                    "مصاريف الطريق": _troad, "نصيب التكاليف الثابتة": _tfix,
+                    "إجمالي التكاليف": _res["التكلفة الكلية"], "صافي الربح": _res["صافي الربح"],
+                    "الهامش %": _res["الهامش %"], "ملاحظة": ""}
+            _newt, _terrs = add_trip(st.session_state.get("mydata_trips"), _rec)
+            if _terrs:
+                st.warning("، ".join(_terrs))
+            else:
+                st.session_state["mydata_trips"] = _newt
+                st.success(f"اتحفظت الرحلة رقم {_tno} — هتنزل مع ملف بياناتي المحدّث.")
+                st.rerun()
+    _trips = fix_trips(st.session_state.get("mydata_trips"))
+    if not _trips.empty:
+        st.subheader("🗂️ سجل الرحلات")
+        st.dataframe(_trips, use_container_width=True, hide_index=True)
+        _nt = len(_trips)
+        _losers = int((_trips["صافي الربح"].fillna(0) < 0).sum())
+        _avg_m = _trips["الهامش %"].dropna()
+        _s1, _s2, _s3 = st.columns(3)
+        _s1.metric("عدد الرحلات", _nt)
+        _s2.metric("رحلات خسرانة", _losers)
+        _s3.metric("متوسط الهامش %", f"{_avg_m.mean():.1f}%" if len(_avg_m) else "-")
+    st.info("جاي في الإصدار الجاي: خطوط التوزيع المتكررة (خط له منطقة وأيام ومندوب)، وتنبيه «الخط ده بيخسر» لو متوسط رحلاته نزل عن التعادل.")
 
 if _page == "accounts":
     page_chip("👥", "الحسابات والاشتراكات", "مستخدمين وباقات - للأدمن", "#7c3aed", "#db2777")
@@ -4395,4 +4513,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 167 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 168 · Streamlit {st.__version__}")
