@@ -292,6 +292,13 @@ _FTIPS = {
  "إجمالي التكاليف الشهرية الثابتة (ج.م)": "مرتبات وإيجار ونفقات ثابتة في الشهر كله — بتوزع نصيب منها على الرحلة (تقدير).",
  "عدد الرحلات في الشهر": "عدد رحلاتك التقريبي في الشهر — التكاليف الثابتة بتتوزع عليه.",
  "مبيعات الشهر المتوقعة (ج.م)": "إجمالي مبيعاتك في الشهر — التكاليف الثابتة بتوزع بنسبة قيمة الرحلة منها.",
+    "اختار سطر الاستلام للفحص": "كل استلام جديد بيظهر هنا «لم يُفحص». اختار السطر اللي هتفحصه.",
+    "الصنف مبرد (سلسلة تبريد 2-8)؟": "الأصناف المبردة (زي الانسولين واللقاحات) لازم تتحفظ 2-8 درجة. لو مش متأكد سيبها «مش متأكد» ومش هنفترض.",
+    "سجّلت قراءة حرارة": "علّم لو قست حرارة الشحنة بالترمومتر عند الاستلام — مطلوبة للأصناف المبردة.",
+    "درجة الحرارة عند الاستلام (°م)": "قراءة ترمومتر الشحنة وقت الاستلام. النطاق المقبول للمبرد 2-8 درجة، وخارجه حجر.",
+    "فيه تلف أو كسر ظاهر": "علّم لو فيه عبوات مكسورة أو مبلولة أو بايظة شكلًا — بتروح حجر لحد قرارك.",
+    "ملاحظات الفحص (اختياري)": "أي ملاحظة على الاستلام (نقص عبوات، غلاف مختلف...) بتتحفظ في سجل الاستلام.",
+    "أرفض الاستلام ده نهائيًا (رجعة للمورد)": "الرفض النهائي بيشيل الكمية من الرصيد وبيسجلها مرفوضة — رتّب الرجعة مع المورد.",
     "نوع وسيلة النقل": "اختار نوع العربية عشان نقدّر تكاليفها من صيانة وكاوتش واستهلاك قيمة لو مفيش تكلفة كيلو مسجلة.",
     "نوع العربية (للتقدير)": "نوع وسيلة النقل لما ميكونش فيه عربية مسجلة — بنقدّر منه الصيانة والكاوتش والاستهلاك. كل التقديرات معلّمة وتقدر تعدلها.",
     "طريقة الحساب": "الوضع السهل يسأل 4 أسئلة بس والباقي بقيم مقترحة تقدر تعدلها. المتقدم يفتح كل تفاصيل التكاليف.",
@@ -434,7 +441,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 169 - تكلفة التوزيع الكاملة ووضع الأسئلة السهلة"
+_VB_TXT = "✨ نسخة 170 - فحص الاستلام والحجر وسلسلة التبريد"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -1199,6 +1206,13 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("170", "فحص الاستلام والحجر وسلسلة التبريد", [
+        "فحص كل استلام قبل ما يتحسب متاح: تلف ظاهر أو حرارة مبرد خارج 2-8 يروحوا حجر",
+        "الأصناف المبردة (انسولين ولقاحات وغيرها) بتتعلّم تلقائي (تقدير تعدله) ولازم قراءة حرارة",
+        "الحجر مش رفض: بيشيل الكمية من الرصيد المتاح لحد قرارك، والقبول بيرجعها",
+        "حالة الفحص ودرجة الحرارة وملاحظاته بتتحفظ في سجل الاستلام في بياناتك",
+        "مبني على إرشادات التخزين الجيد WHO GDP وسلسلة التبريد 2-8 درجة",
+    ]),
     ("169", "تكلفة التوزيع الكاملة ووضع الأسئلة السهلة", [
         "تكلفة العربية الكاملة: بنزين وصيانة وكاوتش وزيت واستهلاك قيمة، كل بند (تقدير) تعدله مرة واحدة",
         "فاقد ومرتجعات وتكلفة أجل التحصيل جوه حساب الرحلة",
@@ -3438,6 +3452,59 @@ if _page == "receive":
             st.caption(f"• **{_d['name']}**: خطّيته {_d['count']} مرات" + (f" — أكتر سبب: {_d['top']}" if _d.get("top") else ""))
         _vc = _rzs["السبب"].value_counts()
         st.caption("أكتر أسبابك عمومًا: " + "، ".join(f"{_r} ({_n})" for _r, _n in _vc.head(3).items()))
+    _lg0 = fix_recv(st.session_state.get("mydata_recv"))
+    st.markdown("---")
+    st.subheader("🔍 فحص الاستلام")
+    st.caption("افحص اللي وصل قبل ما يتحسب متاح: الصنف المبرد لازم قراءة حرارة (سلسلة التبريد 2-8 درجة حسب إرشادات التخزين الجيد WHO GDP)، وأي تلف ظاهر بيروح حجر. الحجر مش رفض: بيشيل الكمية من الرصيد المتاح لحد ما تقرر، والقبول بيرجعها.")
+    _pending = [i for i in range(len(_lg0)) if _lg0.at[i, "حالة الفحص"] not in INSPECTION_STATUSES[1:3]]  # لسه محتاج قرار: لم يُفحص أو حجر أو مرفوض
+    if not _pending:
+        st.caption("كل الاستلامات المسجلة متفحصة. أي استلام جديد بيظهر هنا حالته «لم يُفحص».")
+    else:
+        _pending = _pending[::-1]
+        _plbl = {i: f"{_lg0.at[i, 'الصنف']} — {_lg0.at[i, 'التاريخ']} — مستلم {_lg0.at[i, 'الكمية المستلمة'] + (_lg0.at[i, 'البونص المستلم'] if _lg0.at[i, 'البونص المستلم'] == _lg0.at[i, 'البونص المستلم'] else 0):g} — {_lg0.at[i, 'حالة الفحص']}" for i in _pending}
+        _pi = st.selectbox("اختار سطر الاستلام للفحص", _pending, format_func=lambda i: _plbl[i], key="insp_pick")
+        _pitem = _lg0.at[_pi, "الصنف"]
+        _cold_guess = cold_chain_required(_pitem)
+        if _cold_guess is True:
+            st.caption("الصنف ده غالبًا مبرد (تقدير من الاسم) — اختارنا «أيوه مبرد» تحت، عدّلها لو مش صح.")
+        _cold_opts = ["مش متأكد", "أيوه مبرد", "مش مبرد"]
+        _cold_def = 1 if _cold_guess is True else (2 if _cold_guess is False else 0)
+        _cold_pick = st.radio("الصنف مبرد (سلسلة تبريد 2-8)؟", _cold_opts, index=_cold_def, key="insp_cold", horizontal=True)
+        _cold_req = {"أيوه مبرد": True, "مش مبرد": False}.get(_cold_pick)
+        _temp_on = st.checkbox("سجّلت قراءة حرارة", key="insp_temp_on")
+        _temp_c = None
+        if _temp_on:
+            _temp_c = st.number_input("درجة الحرارة عند الاستلام (°م)", min_value=-30.0, max_value=50.0, value=5.0, step=0.5, key="insp_temp")
+        _dmg = st.checkbox("فيه تلف أو كسر ظاهر", key="insp_dmg")
+        _inotes = st.text_input("ملاحظات الفحص (اختياري)", key="insp_notes")
+        _dec, _why = inspect_decision(temp_c=_temp_c, cold_required=_cold_req, damaged=_dmg, notes=_inotes)
+        if _dec == "حجر":
+            st.warning(f"قرار الفحص المقترح: حجر — {_why}")
+        elif _dec == "مقبول بملاحظات":
+            st.info(f"قرار الفحص المقترح: مقبول بملاحظات — {_why}")
+        else:
+            st.success(f"قرار الفحص المقترح: مقبول — {_why}")
+        _rej = st.checkbox("أرفض الاستلام ده نهائيًا (رجعة للمورد)", key="insp_reject")
+        if st.button("💾 احفظ نتيجة الفحص", use_container_width=True, key="insp_save"):
+            _final = "مرفوض" if _rej else _dec
+            _new_recv, _old_st = set_recv_inspection(st.session_state.get("mydata_recv"), _pi, _final, temp_c=_temp_c, notes=_inotes)
+            st.session_state["mydata_recv"] = _new_recv
+            _qt = (_lg0.at[_pi, "الكمية المستلمة"] if _lg0.at[_pi, "الكمية المستلمة"] == _lg0.at[_pi, "الكمية المستلمة"] else 0) + \
+                  (_lg0.at[_pi, "البونص المستلم"] if _lg0.at[_pi, "البونص المستلم"] == _lg0.at[_pi, "البونص المستلم"] else 0)
+            if st.session_state.get("mydata_stock") is not None:
+                _stk3, _delta, _tnote = apply_inspection_transition(st.session_state.get("mydata_stock"), _pitem, _qt, _old_st, _final)
+                st.session_state["mydata_stock"] = _stk3
+                st.session_state.pop("_stock_df_cache", None)
+                if _tnote:
+                    st.caption(_tnote)
+            st.session_state["md_salt"] = st.session_state.get("md_salt", 0) + 1
+            if _final == "مرفوض":
+                st.warning(f"اتسجّل مرفوض: {_pitem}. رتّب رجعة للمورد من ذاكرة المورد.")
+            elif _final == "حجر":
+                st.warning(f"اتحجر: {_pitem}. الكمية مش متاحة في الرصيد لحد ما تفحصه تاني وتقبله.")
+            else:
+                st.success(f"اتقبل: {_pitem} ({_final}).")
+            st.rerun()
     _lg = st.session_state.get("mydata_recv")
     if _lg is not None and len(_lg):
         st.markdown("---")
@@ -4582,4 +4649,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 169 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 170 · Streamlit {st.__version__}")
