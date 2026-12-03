@@ -189,6 +189,16 @@ try:
       "}catch(e){}})();</script>", height=0)
 except Exception: pass
 
+try:
+    _cmp.html("<script>(function(){try{var P=window.parent,D=P.document;if(P.__pharmaA11y)return;P.__pharmaA11y=1;"
+      "function fix(){try{var m=D.querySelector('[data-testid=stMain]');if(m&&!m.getAttribute('role'))m.setAttribute('role','main');"
+      "var n=D.querySelector('.st-key-topnav');if(n){n.setAttribute('role','navigation');n.setAttribute('aria-label','أقسام التطبيق');"
+      "n.querySelectorAll('button').forEach(function(b){var p=(b.getAttribute('data-testid')||'').indexOf('primary')>-1||b.getAttribute('kind')==='primary';if(p)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')})}"
+      "D.querySelectorAll('[data-testid=stPills] button').forEach(function(b){if(b.getAttribute('aria-checked')==='true'||b.getAttribute('aria-pressed')==='true')b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')})}catch(e){}}"
+      "var t;new MutationObserver(function(){clearTimeout(t);t=setTimeout(fix,150)}).observe(D.body,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-checked','aria-pressed','data-testid']});fix();"
+      "}catch(e){}})();</script>", height=0)
+except Exception: pass
+
 def _tip_for(label):
     import re as _re
     t = _re.sub(r"[^\u0600-\u06FFA-Za-z0-9 ]", "", str(label or "")).strip()
@@ -284,7 +294,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 162 - استلام سريع: خطوة تالية واضحة، وتنقل أوضح على الموبايل"
+_VB_TXT = "✨ نسخة 163 - رسائل خطأ بلغة بسيطة، وتنقل لقارئ الشاشة، وبداية أوضح للوحة اليوم"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -1045,6 +1055,11 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("163", "رسائل خطأ بلغة بسيطة، وتنقل لقارئ الشاشة، وبداية أوضح للوحة اليوم", [
+        "🛠️ الأخطاء بقت بلغة بسيطة وفيها اقتراح إعادة محاولة، والتفاصيل الفنية في صندوق مقفول.",
+        "♿ القسم الحالي معلّم لقارئ الشاشة (aria-current)، والشريط العلوي معلّم كتنقل، والمحتوى كمحتوى رئيسي.",
+        "🏠 لوحة اليوم من غير بيانات بتبدأ بزرارين: ارفع بياناتي أو جرّب بيانات تجريبية.",
+    ]),
     ("162", "استلام سريع: خطوة تالية واضحة، وتنقل أوضح على الموبايل", [
         "📥 استلام سريع من غير طلبية: بقى فيه زرارين واضحين (لاقي طلبي / افتح مسودة، وقارن واعتمد طلبية) وسطر بيوضح المسار كله لحد مطابقة الفاتورة.",
         "📱 على الشاشات الضيقة (حتى 320) الأزرار والأعمدة بتلف لسطر جديد بدل ما تتخبى.",
@@ -1455,6 +1470,16 @@ _CHANGELOG = [
     ]),
 ]
 
+def _friendly_err(e, what="العملية دي"):
+    """v163: plain-language error with a retry hint; the technical detail stays in a collapsed box."""
+    st.error(f"{what} ماتمتش. جرّب تاني بعد ما تتأكد من الملف أو الأرقام اللي دخلتها. لو اتكررت، حمّل بياناتي المحدّثة الأول وابعت لي الخطوات.")
+    try:
+        with st.expander("تفاصيل فنية (للدعم)"):
+            st.code(str(e)[:400])
+    except Exception:
+        pass
+
+
 def _go(p):
     st.session_state["_page"] = p
 
@@ -1525,6 +1550,11 @@ if _page == "home":
         _rr = _open_reset_requests()
         if _rr:
             st.warning("طلبات إعادة تعيين كلمة سر مفتوحة: " + "، ".join("@" + _u for _u in _rr) + " — جهزله كلمة سر جديدة من صفحة «الحسابات والاشتراكات».")
+    if not st.session_state.get("mydata_loaded") and not st.session_state.get("demo_mode"):
+        st.info("ابدأ من هنا: ارفع ملف بياناتك، أو جرّب بيانات تجريبية واضحة (وهمية ومعلَّمة) تشوف الأدوات شغالة.")
+        _lc1, _lc2 = st.columns(2)
+        _lc1.button("📁 ارفع بياناتي", key="lead_upload", type="primary", use_container_width=True, on_click=_go, args=("data",))
+        _lc2.button("🧪 جرّب ببيانات تجريبية", key="lead_demo", use_container_width=True, on_click=_load_demo)
     _ms = st.session_state.get("mydata_stock")
     _mo = st.session_state.get("mydata_offers")
     _c1, _c2, _c3 = st.columns(3)
@@ -2018,7 +2048,7 @@ if _page == "stock":
                 if stock_df is not None:
                     st.session_state["_stock_df_cache"] = stock_df
             except Exception as e:
-                st.error(str(e))
+                _friendly_err(e)
         if stock_df is None and st.session_state.get("mydata_stock") is not None:
             try:
                 _msd = st.session_state["mydata_stock"]
@@ -2059,7 +2089,7 @@ if _page == "stock":
                     else:
                         st.info("مفيش أصناف محتاجة طلب دلوقتي.")
             except Exception as e:
-                st.error(str(e))
+                _friendly_err(e)
     if _sub == "🛒 الطلب المقترح":
 
         st.subheader("الطلب المقترح (من ملف بياناتي)")
@@ -2253,7 +2283,7 @@ if _page == "stock":
                         st.success("اتسجل في «📋 طلباتي» بحالة قيد الانتظار. التطبيق مبيبعتش حاجة — إنت اللي بتبعت وبتعلّم عليه.")
                         st.rerun()
             except Exception as e:
-                st.error(str(e))
+                _friendly_err(e)
     if _sub == "📋 طلباتي":
         st.subheader("طلباتي (سجل محلي في ملفك)")
         st.caption("سجل مسودات طلباتك وحالتها. التطبيق مبيبعتش أي طلب — الحالة بتتعلّم بيدك، والسجل بيتحفظ في بياناتي.xlsx لما تحمّله.")
@@ -2580,7 +2610,7 @@ if _page == "offers":
                     else: _rows = parse_whatsapp(f.read().decode("utf-8", "ignore"), guess)
                 except Exception as _e:
                     _rows = []
-                    st.error(f"ملف {f.name} ما اتقرياش: {_e}")
+                    st.error(f"ملف {f.name} ما اتقرياش. تأكد إنه إكسيل سليم (xlsx) وجرّب ترفعه تاني.")
                 _packed.append({"key": f.name, "guess": guess, "rows": _rows, "at": __import__("time").time()})
             _keep_p = [x for x in (st.session_state.get("offers_packed") or []) if str(x.get("key", "")).startswith("لصق:")]
             _packed = _packed + _keep_p
@@ -2681,7 +2711,7 @@ if _page == "offers":
         try:
             allo, cmp_, un = compare(offers, stock_df, days, months, manual=st.session_state.get("manual_map"))
         except Exception as e:
-            st.error(str(e)); st.stop()
+            _friendly_err(e); st.stop()
         if len(un):
             st.warning("أصناف مش متطابقة مع المخزون — غالبًا الاسم مكتوب بشكل مختلف (عربي/إنجليزي). اربطها بنفسك من تحت أو سيبها.")
             st.dataframe(pd.DataFrame(un))
@@ -2882,7 +2912,7 @@ if _page == "offers":
                 _added = len(_merged) - _before
                 st.success(f"سجل الأسعار فيه دلوقتي {len(_merged)} عرض" + (f" (اتضاف {_added} جديد)." if _added else " (كلها موجودة قبل كده).") + " هيتخزن في بياناتي.xlsx لما تحمّله من تحت.")
             except Exception as e:
-                st.error(str(e))
+                _friendly_err(e)
         orders = build_order_messages(cmp_)
         if orders:
             with st.expander("رسائل الطلب النهائية لكل مورد (مسودة، راجعها وابعتها بنفسك)", expanded=True):
@@ -3039,7 +3069,7 @@ if _page == "invoice":
                         import urllib.parse
                         st.link_button("افتح واتساب بالمسودة", "https://wa.me/?text=" + urllib.parse.quote(d))
         except Exception as e:
-            st.error(str(e))
+            _friendly_err(e)
     with st.expander("🇪🇬 جاهزية الفاتورة الإلكترونية وتتبع الدواء (تجهيز محلي بس - مفيش إرسال لأي جهة)"):
         st.caption("دي خطوة تجهيز على جهازك بس، مش بنبعت حاجة لمصلحة الضرائب ولا هيئة الدواء. الفاتورة الإلكترونية (ETA) محتاجة تسجيلك الرسمي والرقم الضريبي للمورد، وتتبع الدواء (EPTTS) محتاج باركود GS1 ورقم التشغيلة لكل صنف. الجدول تحت بيجهز بيانات آخر فاتورة اتفحصت، والخانات الناقصة بتفضل فاضية تكملها لما تسجّل رسميًا بنفسك.")
         _chk0 = st.session_state.get("_last_invoice_chk")
@@ -3525,7 +3555,7 @@ if _page == "tools":
                     st.dataframe(er, use_container_width=True)
                     st.caption("القيمة = الكمية × تكلفة الوحدة. بيانات تجريبية لحد ما تتأكد من شغل الملفات الحقيقية.")
             except Exception as e:
-                st.error(str(e))
+                _friendly_err(e)
 
 
     st.divider()
@@ -3590,7 +3620,7 @@ if _page == "tools":
                             merged.to_excel(w, index=False)
                         st.download_button("حمّل السجل المحدّث (خزّنه وارفعه المرة الجاية)", hb.getvalue(), "price_history.xlsx")
                 except Exception as e:
-                    st.error(str(e))
+                    _friendly_err(e)
 
 
 
@@ -4082,4 +4112,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 162 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 163 · Streamlit {st.__version__}")
