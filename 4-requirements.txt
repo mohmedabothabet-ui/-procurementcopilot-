@@ -1,0 +1,7 @@
+streamlit==1.64.0
+pandas
+openpyxl
+pdfplumber
+pytesseract
+Pillow
+xlsxwriter
