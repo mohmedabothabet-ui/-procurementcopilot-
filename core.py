@@ -1452,7 +1452,7 @@ def read_excel_smart(f, fields):
 
 # ---------------- unified user data file (بياناتي.xlsx) ----------------
 
-MYDATA_SHEETS = {"links": "روابط", "history": "سجل الأسعار", "suppliers": "الموردين", "settings": "إعدادات", "discounts": "خصومات الأصناف", "public": "أسعار الجمهور", "public_src": "مصدر الأسعار", "item_disc": "أساسي الأصناف", "reference": "أسعار فارما أوفرسيز", "stock": "المخزون", "batches": "التشغيلات", "returns": "مرتجعات ونواقص", "cofix": "تصحيحات الشركات", "approved": "تغييرات معتمدة", "orders": "طلباتي", "announcements": "إعلانات رسمية", "controlled": "سجل مواد مخدرة", "recv": "سجل الاستلام", "ibarc": "باركود داخلي", "reasons": "أسباب القرارات", "offer_log": "سجل العروض", "counts": "فروقات الجرد", "chain": "سلسلة الطلب", "audit": "سجل التدقيق", "holds": "حجز التشغيلات", "salesh": "تاريخ المبيعات", "sales_inv": "فواتير البيع"}
+MYDATA_SHEETS = {"links": "روابط", "history": "سجل الأسعار", "suppliers": "الموردين", "settings": "إعدادات", "discounts": "خصومات الأصناف", "public": "أسعار الجمهور", "public_src": "مصدر الأسعار", "item_disc": "أساسي الأصناف", "reference": "أسعار فارما أوفرسيز", "stock": "المخزون", "batches": "التشغيلات", "returns": "مرتجعات ونواقص", "cofix": "تصحيحات الشركات", "approved": "تغييرات معتمدة", "orders": "طلباتي", "announcements": "إعلانات رسمية", "controlled": "سجل مواد مخدرة", "recv": "سجل الاستلام", "ibarc": "باركود داخلي", "reasons": "أسباب القرارات", "offer_log": "سجل العروض", "counts": "فروقات الجرد", "chain": "سلسلة الطلب", "audit": "سجل التدقيق", "holds": "حجز التشغيلات", "salesh": "تاريخ المبيعات", "sales_inv": "فواتير البيع", "trips": "رحلات التوزيع"}
 
 STOCK_SHEET_COLS = ["الصنف", "الكمية", "باركود", "الكود", "الشركة", "الموقع", "المرجح %", "اخر خصم %", "الصنف في القاموس", "إجمالي التكلفة", "إجمالي الكمية", "رصيد الكوته", "الحد الأدنى", "مبيعات الشهر"]
 
@@ -1994,7 +1994,7 @@ def load_my_data(f):
     links (offer->stock mapping), history (DataFrame or None), suppliers (DataFrame or
     None), settings (dict of str->value). Missing sheets or an unreadable file give
     empty parts; this never raises."""
-    out = {"links": {}, "history": None, "suppliers": None, "settings": {}, "discounts": None, "public": None, "public_src": None, "item_disc": None, "reference": None, "stock": None, "batches": None, "returns": None, "cofix": None, "approved": None, "orders": None, "announcements": None, "controlled": None, "recv": None, "ibarc": None, "reasons": None, "chain": None, "audit": None, "holds": None, "salesh": None, "sales_inv": None}
+    out = {"links": {}, "history": None, "suppliers": None, "settings": {}, "discounts": None, "public": None, "public_src": None, "item_disc": None, "reference": None, "stock": None, "batches": None, "returns": None, "cofix": None, "approved": None, "orders": None, "announcements": None, "controlled": None, "recv": None, "ibarc": None, "reasons": None, "chain": None, "audit": None, "holds": None, "salesh": None, "sales_inv": None, "trips": None}
     if isinstance(f, (bytes, bytearray)):
         f = io.BytesIO(f)
     try:
@@ -2084,6 +2084,10 @@ def load_my_data(f):
             si = fix_sales_inv(pd.read_excel(xl, MYDATA_SHEETS["sales_inv"]))
             if not si.empty:
                 out["sales_inv"] = si
+        if MYDATA_SHEETS["trips"] in names:
+            tr = fix_trips(pd.read_excel(xl, MYDATA_SHEETS["trips"]))
+            if not tr.empty:
+                out["trips"] = tr
         if MYDATA_SHEETS["holds"] in names:
             hd = fix_holds(pd.read_excel(xl, MYDATA_SHEETS["holds"]))
             if not hd.empty:
@@ -2112,7 +2116,7 @@ def load_my_data(f):
     return out
 
 
-def build_my_data(links=None, history=None, suppliers=None, settings=None, discounts=None, public=None, public_src=None, item_disc=None, reference=None, stock=None, batches=None, returns=None, cofix=None, approved=None, orders=None, announcements=None, controlled=None, recv=None, ibarc=None, reasons=None, offer_log=None, counts=None, chain=None, audit=None, holds=None, salesh=None, sales_inv=None):
+def build_my_data(links=None, history=None, suppliers=None, settings=None, discounts=None, public=None, public_src=None, item_disc=None, reference=None, stock=None, batches=None, returns=None, cofix=None, approved=None, orders=None, announcements=None, controlled=None, recv=None, ibarc=None, reasons=None, offer_log=None, counts=None, chain=None, audit=None, holds=None, salesh=None, sales_inv=None, trips=None):
     """Serialize the unified workbook to xlsx bytes. Empty parts become header-only
     sheets so the file always has the same five sheets."""
     links_df = links_to_df(links or {})
@@ -2161,6 +2165,7 @@ def build_my_data(links=None, history=None, suppliers=None, settings=None, disco
         fix_holds(holds).to_excel(w, sheet_name=MYDATA_SHEETS["holds"], index=False)
         fix_sales_hist(salesh).to_excel(w, sheet_name=MYDATA_SHEETS["salesh"], index=False)
         fix_sales_inv(sales_inv).to_excel(w, sheet_name=MYDATA_SHEETS["sales_inv"], index=False)
+        fix_trips(trips).to_excel(w, sheet_name=MYDATA_SHEETS["trips"], index=False)
     return b.getvalue()
 
 
@@ -4469,7 +4474,7 @@ def rep_discount_cap(settings):
     except (TypeError, ValueError):
         return 10.0
 
-BUILD_ID = "167"
+BUILD_ID = "168"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
@@ -6723,3 +6728,145 @@ def admin_agent_ask(ins, store, question, api_key, today=None, model=GROQ_MODEL,
         return False, "الرد اتأخر.", used
     except Exception:
         return False, "مش قادر أوصل للخدمة دلوقتي.", used
+
+
+# ---------------- v168: حاسبة الرحلة وسجل الرحلات ----------------
+
+TRIP_COLS = ["رقم الرحلة", "التاريخ", "من", "إلى", "المسافة كم", "قيمة البضاعة",
+             "قيمة البيع المتوقعة", "تكلفة المندوب", "تكلفة العربية", "البنزين",
+             "مصاريف الطريق", "نصيب التكاليف الثابتة", "إجمالي التكاليف",
+             "صافي الربح", "الهامش %", "ملاحظة"]
+TRIP_NUM = ["المسافة كم", "قيمة البضاعة", "قيمة البيع المتوقعة", "تكلفة المندوب",
+            "تكلفة العربية", "البنزين", "مصاريف الطريق", "نصيب التكاليف الثابتة",
+            "إجمالي التكاليف", "صافي الربح", "الهامش %"]
+
+# إحداثيات تقريبية لمدن مصر (تقدير) — المسافة بتتحسب منها بمعامل طريق 1.25
+CITY_KM = {
+    "منيا القمح": (30.594, 31.255), "الزقازيق": (30.588, 31.502), "بنها": (30.467, 31.184),
+    "شبراخيت": (31.108, 30.717), "دمنهور": (31.040, 30.470), "كفر الشيخ": (31.111, 30.939),
+    "إسكندرية": (31.200, 29.917), "القاهرة": (30.044, 31.236), "الجيزة": (30.013, 31.209),
+    "شبرا الخيمة": (30.129, 31.242), "طنطا": (30.786, 31.000), "المحلة الكبرى": (30.969, 31.164),
+    "المنصورة": (31.041, 31.379), "دمياط": (31.417, 31.814), "بورسعيد": (31.265, 32.302),
+    "الإسماعيلية": (30.596, 32.272), "السويس": (29.967, 32.550), "بلبيس": (30.420, 31.562),
+    "فاقوس": (30.729, 31.793), "أبو كبير": (30.726, 31.672), "العاشر من رمضان": (30.297, 31.740),
+    "السادات": (30.361, 30.530), "الفيوم": (29.308, 30.843), "بني سويف": (29.074, 31.098),
+    "المنيا": (28.101, 30.750), "أسيوط": (27.181, 31.184), "سوهاج": (26.556, 31.695),
+    "قنا": (26.155, 32.716), "الأقصر": (25.687, 32.640), "أسوان": (24.089, 32.900),
+    "مرسى مطروح": (31.354, 27.237), "الغردقة": (27.258, 33.812), "شرم الشيخ": (27.915, 34.330),
+    "6 أكتوبر": (29.952, 30.914), "حلوان": (29.841, 31.334), "كفر الدوار": (31.134, 30.129),
+    "إدكو": (31.299, 30.293), "رشيد": (31.404, 30.416), "سيدي سالم": (31.271, 30.786),
+    "بيلا": (31.206, 31.194), "دسوق": (31.132, 30.646), "ميت غمر": (30.716, 31.259),
+    "أجا": (30.941, 31.290), "السنبلاوين": (30.882, 31.464), "طلخا": (31.053, 31.378),
+}
+ROAD_FACTOR = 1.25  # معامل تحويل المسافة المستقيمة لطريق (تقدير)
+
+def _hav_km(a, b):
+    import math
+    la1, lo1 = CITY_KM[a]; la2, lo2 = CITY_KM[b]
+    r = 6371.0
+    p1, p2 = math.radians(la1), math.radians(la2)
+    dp = math.radians(la2 - la1); dl = math.radians(lo2 - lo1)
+    h = math.sin(dp/2)**2 + math.cos(p1)*math.cos(p2)*math.sin(dl/2)**2
+    return 2*r*math.asin(min(1.0, math.sqrt(h)))
+
+def city_list():
+    return sorted(CITY_KM.keys())
+
+def city_distance(a, b):
+    """مسافة تقريبية بين مدينتين (كم، تقدير من الإحداثيات × معامل طريق).
+    نفس المدينة → 0. مدينة مش في الجدول → None (المستخدم يكتب المسافة بنفسه، مفيش تخمين)."""
+    a, b = str(a or "").strip(), str(b or "").strip()
+    if not a or not b:
+        return None
+    if a == b:
+        return 0.0
+    if a not in CITY_KM or b not in CITY_KM:
+        return None
+    km = _hav_km(a, b) * ROAD_FACTOR
+    return round(km / 5) * 5
+
+def fuel_cost(km, km_per_liter, liter_price):
+    """تكلفة البنزين = مسافة ÷ استهلاك × سعر اللتر. مدخلات ناقصة أو صفر → None (مفيش تخمين)."""
+    km, kpl, lp = num(km), num(km_per_liter), num(liter_price)
+    if km is None or kpl in (None, 0) or lp is None:
+        return None
+    return round(km / kpl * lp, 2)
+
+def fixed_share(monthly_fixed, trips_per_month=None, month_sales=None, trip_revenue=None):
+    """نصيب الرحلة من التكاليف الشهرية الثابتة (مرتبات/إيجار/نفقات) — تقدير بطريقتين:
+    على عدد الرحلات، أو على نسبة قيمة الرحلة من مبيعات الشهر. مدخلات ناقصة → None."""
+    mf = num(monthly_fixed)
+    if mf is None:
+        return None
+    tpm = num(trips_per_month)
+    if tpm not in (None, 0):
+        return round(mf / tpm, 2)
+    ms, tr = num(month_sales), num(trip_revenue)
+    if ms not in (None, 0) and tr is not None:
+        return round(mf * tr / ms, 2)
+    return None
+
+def trip_calc(goods_cost, expected_revenue, rep_cost=0, vehicle_cost=0, fuel=0,
+              road=0, fixed=0, required_profit=0):
+    """حساب الرحلة كامل. كل خانة فاضية بتتحسب صفر (اختيارية) معلمة، ومفيش رقم بيتخمّن.
+    يرجع: إجمالي تكاليف الرحلة، التكلفة الكلية مع البضاعة، الصافي، الهامش، سعر التعادل."""
+    g = num(goods_cost) or 0.0
+    rev = num(expected_revenue) or None  # صفر أو فاضي = لسه مدخلش -> مفيش صافي متخمّن
+    rep = num(rep_cost) or 0.0; veh = num(vehicle_cost) or 0.0
+    fu = num(fuel) or 0.0; rd = num(road) or 0.0; fx = num(fixed) or 0.0
+    rp = num(required_profit) or 0.0
+    trip_cost = round(rep + veh + fu + rd + fx, 2)
+    total = round(g + trip_cost, 2)
+    net = round(rev - total, 2) if rev is not None else None
+    margin = round(net / rev * 100, 1) if (rev not in (None, 0) and net is not None) else None
+    breakeven = round(total + rp, 2)  # أقل قيمة بيع تغطي التكاليف + الربح المطلوب
+    return {"تكاليف الرحلة": trip_cost, "التكلفة الكلية": total, "صافي الربح": net,
+            "الهامش %": margin, "سعر التعادل": breakeven, "حقق المطلوب": (net is not None and net >= rp)}
+
+def fix_trips(df):
+    """يفضّي سجل الرحلات: صفوف من غير من/إلى بتتشال، الأرقام العربية بتتقرا،
+    الأعمدة الناقصة بتتعمل فاضية. مفيش تخمين لأي قيمة."""
+    import pandas as pd
+    if df is None or not hasattr(df, "columns"):
+        return pd.DataFrame(columns=TRIP_COLS)
+    d = df.copy()
+    for c in TRIP_COLS:
+        if c not in d.columns:
+            d[c] = ""
+    d = d[TRIP_COLS].copy()
+    for c in ("رقم الرحلة", "التاريخ", "من", "إلى", "ملاحظة"):
+        d[c] = d[c].astype(str).str.strip().replace({"nan": "", "None": ""})
+    for c in TRIP_NUM:
+        d[c] = _pn(d[c])
+    d = d[(d["من"] != "") & (d["إلى"] != "")]
+    return d.reset_index(drop=True)
+
+def next_trip_no(trips_df):
+    """أول رقم رحلة فاضل: أكبر رقم + 1، أو 1 لو مفيش رحلات."""
+    if trips_df is None or not hasattr(trips_df, "columns") or trips_df.empty:
+        return 1
+    try:
+        nums = pd.to_numeric(trips_df["رقم الرحلة"], errors="coerce").dropna()
+        return int(nums.max()) + 1 if len(nums) else 1
+    except Exception:
+        return 1
+
+def add_trip(trips_df, rec):
+    """يضيف رحلة للسجل (فشل-مغلق): لازم من وإلى، والمسافة صفر أو أكتر لو مكتوبة.
+    يرجع (الجدول الجديد، قائمة أخطاء)."""
+    errs = []
+    if not str(rec.get("من", "")).strip():
+        errs.append("اكتب مدينة البداية (من)")
+    if not str(rec.get("إلى", "")).strip():
+        errs.append("اكتب مدينة النهاية (إلى)")
+    km = num(rec.get("المسافة كم"))
+    if km is not None and km < 0:
+        errs.append("المسافة مش ممكن تكون سالبة")
+    if errs:
+        return fix_trips(trips_df), errs
+    row = {c: rec.get(c, "") for c in TRIP_COLS}
+    import pandas as pd
+    d = fix_trips(trips_df)
+    nr = pd.DataFrame([row], columns=TRIP_COLS)
+    d = nr if d.empty else pd.concat([d, nr], ignore_index=True)
+    return fix_trips(d), []
