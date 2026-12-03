@@ -277,6 +277,13 @@ _FTIPS = {
  "تكلفة الكيلو (ج.م)": "تكلفة الكيلومتر الواحد: بنزين وصيانة واستهلاك مقسومين على الكيلو.",
  "اسم المكان": "اسم المنطقة أو المدينة اللي بتوزع لها.",
  "المسافة من مكانك (كم)": "المسافة بالكيلو من مكانك للمكان ده. حاسبة الرحلة بتستخدمها.",
+ "العميل": "اسم عميل البيع (صيدلية أو مخزن بتوزع له). سجّله مرة وبعدين اختاره من القايمة.",
+ "القناة": "طريقة البيع: بالمنطقة، بالمندوب، نقدي، أو آجل. الآجل بيتفحص ضد حد ائتمان العميل.",
+ "سعر البيع": "سعر القطعة اللي بتبيع بيها قبل الخصم. التطبيق يحذرك لو تحت تكلفتك المسجلة.",
+ "الخصم %": "خصم على سطر الفاتورة. لو أكبر من سقف المندوب هيظهر تحذير.",
+ "تكلفة الوحدة": "تكلفة شراء القطعة. بتتملى لوحدها من آخر شراء مسجل لو موجود، وعدّلها براحتك.",
+ "حد الائتمان (ج.م)": "أقصى مبلغ آجل مسموح للعميل ده. صفر يعني نقدي بس، ممنوع آجل.",
+ "ملاحظة (اختياري)": "أي ملاحظة على السطر بتفيدك في المراجعة.",
 }
 
 import json as _json
@@ -400,7 +407,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 166 - شرح كل خانة: وقّف بالماوس أو اضغط مطولا على أي حقل"
+_VB_TXT = "✨ نسخة 167 - فواتير البيع بالقنوات والهامش وحدود الائتمان"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -1070,6 +1077,7 @@ def _mydata_dl_bytes():
             audit=st.session_state.get("mydata_audit"),
             holds=st.session_state.get("mydata_holds"),
             salesh=st.session_state.get("mydata_salesh"),
+            sales_inv=st.session_state.get("mydata_sales_inv"),
             settings=_settings_out())
         st.session_state["mydata_dl_fp"] = _fp
     return st.session_state["mydata_dl_bytes"]
@@ -1082,7 +1090,7 @@ def _merge_md(md):
                       ("reference", True), ("stock", False), ("batches", False), ("returns", False),
                       ("cofix", False), ("approved", False), ("orders", False), ("announcements", False),
                       ("controlled", False), ("recv", False), ("ibarc", False), ("reasons", False),
-                      ("offer_log", False), ("counts", False), ("chain", False), ("audit", False), ("holds", False), ("salesh", False)):
+                      ("offer_log", False), ("counts", False), ("chain", False), ("audit", False), ("holds", False), ("salesh", False), ("sales_inv", False)):
         st.session_state["mydata_" + _k] = md.get(_k)
         if _salt:
             st.session_state["md_salt"] = st.session_state.get("md_salt", 0) + 1
@@ -1163,6 +1171,12 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("167", "فواتير البيع بالقنوات والهامش وحدود الائتمان", [
+        "🧾 فواتير البيع في صفحة البيع: سجّل سطور الفاتورة بالعميل والقناة (بالمنطقة، بالمندوب، نقدي، آجل) والصنف والكمية والسعر والخصم. بتتحفظ في ملف بياناتي المحدّث.",
+        "💰 هامش كل سطر بيتحسب من تكلفة الوحدة، اللي بتتملى لوحدها من آخر شراء مسجل للصنف. مفيش تكلفة مسجلة يبقى الهامش فاضي، مش تخمين.",
+        "⚠️ تحذير فوري لو البيع بعد الخصم نزل تحت التكلفة، ولو خصم المندوب عدّى السقف المسموح.",
+        "👥 سجل عملاء التوزيع بحدود الائتمان: البيع الآجل بيتفحص ضد المتبقي من حد العميل قبل ما يتسجل، وصفر يعني نقدي بس.",
+    ]),
     ("166", "شرح كل خانة: وقّف بالماوس أو اضغط مطولا", [
         "💡 أي حقل إدخال في التطبيق (حوالي 100 خانة) بقى ليه شرح: وقّف بالماوس عليه في الكمبيوتر أو اضغط مطولا عليه في الموبايل يطلعلك بتكتب فيه إيه وبتشتغل بيه إزاي.",
         "💡 نفس شرح الأقسام والأزرار زي ما هو — دلوقتي الشرح بيغطي كل حاجة بتتكتب أو بتتختار.",
@@ -4029,7 +4043,84 @@ if _page == "sales":
         st.caption("كل سعر متقرب لأعلى لخطوة التقريب اللي اخترتها.")
     elif _cost:
         st.warning("التكلفة لازم تكون أكبر من صفر.")
-    st.info("جاي في الإصدار الجاي: فواتير البيع بالقنوات (بالمنطقة، بالمندوب، نقدي أو آجل) وهامش كل صنف من سعر شرائه المسجل، وحدود ائتمان العملاء وسقف خصم المندوب.")
+    st.subheader("🧾 فواتير البيع")
+    st.caption("سجّل فواتير بيعك بالقناة والعميل. هامش كل سطر بيتحسب من تكلفة الشراء المسجلة عندك، ومفيش رقم بيتخمّن. بتتحفظ في ملف بياناتي المحدّث.")
+    _cust = get_customers(_set)
+    with st.expander("👥 العملاء وحدود الائتمان", expanded=not _cust):
+        if _cust:
+            _cd = [{"العميل": k, "القناة": v["channel"], "حد الائتمان": v["credit_limit"],
+                    "المتبقي": customer_credit_left(_set, k, st.session_state.get("mydata_sales_inv"))} for k, v in _cust.items()]
+            st.dataframe(pd.DataFrame(_cd), use_container_width=True, hide_index=True)
+        with st.form("cust_add"):
+            _cc1, _cc2, _cc3 = st.columns(3)
+            _cn = _cc1.text_input("العميل", key="cust_nm")
+            _cch = _cc2.selectbox("القناة", SALE_CHANNELS, key="cust_ch")
+            _cl = _cc3.number_input("حد الائتمان (ج.م)", min_value=0.0, value=0.0, step=100.0, key="cust_cl")
+            if st.form_submit_button("➕ احفظ العميل", use_container_width=True):
+                if _cn.strip():
+                    st.session_state["mydata_settings"] = save_customer(_set, _cn, _cch, _cl)
+                    st.success("اتحفظ — هينزل مع ملف بياناتي المحدّث.")
+                    st.rerun()
+                else:
+                    st.warning("اكتب اسم العميل الأول.")
+    _inv = st.session_state.get("mydata_sales_inv")
+    _nno = next_invoice_no(_inv)
+    with st.form("sale_inv_add"):
+        st.caption("فاتورة رقم: **" + str(_nno) + "** (تلقائي)")
+        _f1, _f2, _f3 = st.columns(3)
+        _fcust = _f1.selectbox("العميل", [""] + sorted(_cust.keys()), key="inv_cust") if _cust else _f1.text_input("العميل", key="inv_cust_t")
+        _fchan = _f2.selectbox("القناة", SALE_CHANNELS, key="inv_chan")
+        _fitem = _f3.text_input("الصنف", key="inv_item")
+        _f4, _f5, _f6 = st.columns(3)
+        _fqty = _f4.number_input("الكمية", min_value=0.0, value=0.0, step=1.0, key="inv_qty")
+        _fprice = _f5.number_input("سعر البيع", min_value=0.0, value=0.0, step=0.25, key="inv_price")
+        _fdisc = _f6.number_input("الخصم %", min_value=0.0, max_value=100.0, value=0.0, step=0.5, key="inv_disc")
+        _sugg = last_purchase_net(_fitem, st.session_state.get("mydata_history")) if _fitem.strip() else None
+        _f7, _f8 = st.columns(2)
+        _fcost = _f7.number_input("تكلفة الوحدة", min_value=0.0, value=float(_sugg or 0.0), step=0.25, key="inv_cost_" + str(_sugg))
+        _fnote = _f8.text_input("ملاحظة (اختياري)", key="inv_note")
+        if _sugg:
+            st.caption("تكلفة الوحدة اتملّت من آخر شراء مسجل للصنف ده — عدّلها لو اتغيرت.")
+        if st.form_submit_button("➕ أضف سطر الفاتورة", use_container_width=True, type="primary"):
+            _row = {"الكمية": _fqty, "سعر البيع": _fprice, "الخصم %": _fdisc}
+            _net_unit = _fprice * (1 - _fdisc / 100.0)
+            _errs = []
+            if _fchan == "آجل" and _fcust:
+                _left = customer_credit_left(_set, _fcust, _inv)
+                _line_total = _fqty * _net_unit
+                if _left <= 0:
+                    _errs.append("العميل ده مالوش حد آجل (حد الائتمان صفر) — خليها نقدي أو زوّد الحد من فوق")
+                elif _line_total > _left:
+                    _errs.append("السطر ده بـ " + str(round(_line_total, 2)) + " ج.م والمتبقي من ائتمان العميل " + str(_left) + " ج.م بس")
+            if _fchan == "بالمندوب" and _fdisc > rep_discount_cap(_set):
+                st.warning("الخصم أكبر من سقف المندوب (" + str(rep_discount_cap(_set)) + "%) — السطر هيتسجل بس راجعه.")
+            if _errs:
+                for _e in _errs:
+                    st.error(_e)
+            else:
+                _new, _err = add_invoice_line(_inv, _nno, __import__("datetime").date.today().isoformat(), _fcust, _fchan, _fitem, "", _fqty, _fprice, _fdisc, cost=_fcost or None, note=_fnote)
+                if _err:
+                    st.error(_err)
+                else:
+                    st.session_state["mydata_sales_inv"] = _new
+                    if _fcost and _net_unit < _fcost:
+                        st.warning("اتسجل، بس انتبه: البيع بعد الخصم تحت التكلفة (خسارة " + str(round(_fcost - _net_unit, 2)) + " ج.م في القطعة).")
+                    else:
+                        st.success("اتسجل السطر في فاتورة " + str(_nno) + " — هينزل مع ملف بياناتي المحدّث.")
+                    st.rerun()
+    _inv2 = fix_sales_inv(st.session_state.get("mydata_sales_inv"))
+    if not _inv2.empty:
+        st.markdown("**سطور الفواتير المسجلة:**")
+        _show = _inv2.copy()
+        _show["الإجمالي"] = _show.apply(invoice_line_total, axis=1)
+        _show["الهامش"] = _show.apply(invoice_line_margin, axis=1)
+        st.dataframe(_show, use_container_width=True, hide_index=True)
+        _tot = _show["الإجمالي"].sum()
+        _mg = _show["الهامش"].dropna().sum()
+        _m1, _m2 = st.columns(2)
+        _m1.metric("إجمالي المبيعات المسجلة", f"{_tot:,.2f} ج.م")
+        _m2.metric("إجمالي الهامش (للسطور اللي ليها تكلفة)", f"{_mg:,.2f} ج.م")
+    st.info("جاي في الإصدار الجاي: حاسبة الرحلة (من و إلى) — مكسب أو خسارة البضاعة الرايحة لأي منطقة بعد المندوب والعربية والبنزين والمرتبات والإيجار.")
 
 if _page == "dist":
     page_chip("🚚", "التوزيع", "وسائل النقل والأماكن والمسافات", "#1e40af", "#60a5fa")
@@ -4073,7 +4164,7 @@ if _page == "dist":
                 st.rerun()
             else:
                 st.warning("اكتب اسم المكان الأول.")
-    st.info("جاي في الإصدار اللي بعد الجاي: حاسبة الرحلة (من و إلى) — مكسب أو خسارة البضاعة الرايحة لأي منطقة بعد المندوب والعربية والبنزين والمرتبات والإيجار، وسجل رحلات محفوظ في ملفك.")
+    st.info("جاي في الإصدار الجاي: حاسبة الرحلة (من و إلى) — مكسب أو خسارة البضاعة الرايحة لأي منطقة بعد المندوب والعربية والبنزين والمرتبات والإيجار، وسجل رحلات محفوظ في ملفك.")
 
 if _page == "accounts":
     page_chip("👥", "الحسابات والاشتراكات", "مستخدمين وباقات - للأدمن", "#7c3aed", "#db2777")
@@ -4304,4 +4395,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 166 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 167 · Streamlit {st.__version__}")
