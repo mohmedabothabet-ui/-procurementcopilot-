@@ -465,7 +465,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 180 - إصلاح فحص شكل الملف مع التحميل المؤجل"
+_VB_TXT = "✨ نسخة 181 - إصلاح الحفظ السحابي وتحميل الملف المحدّث مع التحميل المؤجل"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -1175,6 +1175,10 @@ class _LazySheet:
         _d = self.materialize()
         return 0 if _d is None else len(_d)
     @property
+    def empty(self):
+        _d = self.materialize()
+        return True if _d is None else bool(_d.empty)
+    @property
     def columns(self):
         """أعمدة الشيت من هيدر الملف بس، من غير تحميل كامل: فحص شكل الملف وقت الرفع يشتغل مع التأجيل (v180)."""
         _raw = st.session_state.get("mydata_raw")
@@ -1193,7 +1197,7 @@ class _LazySheet:
 def _md_lazy(key):
     """يرجع شيت من الجلسة، ولو لسه متأجل يقراه دلوقتي من غير ما البصمة تتقلب (v179)."""
     v = st.session_state.get("mydata_" + key)
-    if isinstance(v, _LazySheet):
+    if isinstance(v, _LazySheet) or (v is not None and hasattr(v, "materialize") and not isinstance(v, pd.DataFrame)):  # v181: duck-typing — تعريف الكلاس بيتجدد مع كل rerun فـ isinstance لوحده بيفشل
         _pre = _mydata_fp()
         v = v.materialize()
         st.session_state["mydata_" + key] = v
@@ -1293,6 +1297,10 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("181", "إصلاح الحفظ السحابي وتحميل الملف المحدّث", [
+        "إصلاح لايف: الحفظ في الحساب وتحميل بياناتي.xlsx المحدّث كانوا بيقعوا بخطأ لملف فيه شيت مرجع أو سجل، بسبب التحميل المؤجل",
+        "الشيت المؤجل دلوقتي بيتعرف عليه صح حتى بعد ما الصفحة تعيد التشغيل",
+    ]),
     ("180", "إصلاح فحص شكل الملف مع التحميل المؤجل", [
         "إصلاح لايف: رفع الملف كان بيقع برسالة خطأ لأن فحص شكل الملف بيسأل الشيت المؤجل عن أعمدته قبل ما يتحمّل",
         "دلوقتي الفحص بيقرأ هيدر الشيت بس من غير تحميل كامل، والرفع بيفضل سريع زي ما هو",
@@ -5193,4 +5201,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 180 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 181 · Streamlit {st.__version__}")
