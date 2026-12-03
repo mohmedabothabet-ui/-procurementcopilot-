@@ -1883,7 +1883,10 @@ def fix_counts(df):
     return d[d["الصنف"] != ""].reset_index(drop=True)
 SETTINGS_COLS = ["الإعداد", "القيمة"]
 
-RECV_COLS = ["التاريخ", "الصنف", "المورد", "كمية الطلب", "الكمية المستلمة", "البونص المستلم", "فرق الكمية", "ملاحظة"]
+RECV_COLS = ["التاريخ", "الصنف", "المورد", "كمية الطلب", "الكمية المستلمة", "البونص المستلم", "فرق الكمية", "ملاحظة",
+            "حالة الفحص", "درجة الحرارة عند الاستلام", "ملاحظات الفحص"]
+INSPECTION_STATUSES = ["لم يُفحص", "مقبول", "مقبول بملاحظات", "حجر", "مرفوض"]
+COLD_RANGE = (2.0, 8.0)  # سلسلة التبريد حسب إرشادات WHO GDP للأصناف المبردة
 IBARC_COLS = ["الصنف", "الباركود الداخلي"]
 REASON_COLS = ["التاريخ", "الصنف", "المورد المتخطى", "صافي الأرخص", "المختار", "السبب"]
 
@@ -1937,11 +1940,85 @@ def fix_recv(df):
     for c in RECV_COLS:
         if c not in d.columns: d[c] = ""
     d = d[RECV_COLS]
-    for c in ("التاريخ", "الصنف", "المورد", "ملاحظة"):
+    for c in ("التاريخ", "الصنف", "المورد", "ملاحظة", "حالة الفحص", "ملاحظات الفحص"):
         d[c] = d[c].fillna("").astype(str).str.strip()
-    for c in ("كمية الطلب", "الكمية المستلمة", "البونص المستلم", "فرق الكمية"):
+    for c in ("كمية الطلب", "الكمية المستلمة", "البونص المستلم", "فرق الكمية", "درجة الحرارة عند الاستلام"):
         d[c] = _tonum(d[c])
+    d.loc[~d["حالة الفحص"].isin(INSPECTION_STATUSES), "حالة الفحص"] = "لم يُفحص"
     return d[d["الصنف"] != ""].reset_index(drop=True)
+
+# كلمات تدل على صنف مبرد (سلسلة تبريد). قايمة محافظة: المجهول بيرجع None ومش بيتخمّن.
+_COLD_KW = ["انسولين", "إنسولين", "insulin", "لقاح", "تطعيم", "vaccin", "انترفيرون", "إنترفيرون",
+            "interferon", "انسولينات", "glargine", "جلارجين", "lispro", "ليسبرو", "aspart", "أسبارت",
+            "اريثروبويتين", "إريثروبويتين", "epoetin", "أنسجة حيوية", "بيطري مبرد"]
+
+def cold_chain_required(item_name):
+    """هل الصنف ده غالبًا مبرد (2-8 درجة)؟ True/False واضحة، None لو مش متأكدين — مش بنخمّن."""
+    t = norm(item_name or "").lower()
+    if not t:
+        return None
+    for kw in _COLD_KW:
+        if kw.lower() in t:
+            return True
+    return None
+
+def inspect_decision(temp_c=None, cold_required=None, damaged=False, notes=""):
+    """قرار فحص الاستلام. حجر مش رفض: المستخدم هو اللي يقرر النهائي.
+    مبرد بدون قراءة حرارة أو حرارة خارج 2-8 → حجر (fail-closed). تلف ظاهر → حجر.
+    ملاحظات بدون مشاكل → مقبول بملاحظات. غير كده → مقبول."""
+    notes = (notes or "").strip()
+    if damaged:
+        return "حجر", "فيه تلف ظاهر — الحجر لحد ما تقرر قبول أو رفض أو رجعة للمورد."
+    if cold_required is True:
+        t = num(temp_c)
+        if t is None:
+            return "حجر", "صنف مبرد ومفيش قراءة حرارة عند الاستلام — سجّل الحرارة الأول (سلسلة التبريد 2-8 درجة)."
+        if not (COLD_RANGE[0] <= t <= COLD_RANGE[1]):
+            return "حجر", f"حرارة الاستلام {t:g} درجة خارج نطاق سلسلة التبريد (2-8) — الحجر لحد قرارك."
+    if notes:
+        return "مقبول بملاحظات", "اتقبل مع تسجيل ملاحظاتك في سجل الاستلام."
+    return "مقبول", "الفحص سليم."
+
+def set_recv_inspection(recv, row_idx, status, temp_c=None, notes=""):
+    """تحديث حالة الفحص لسطر في سجل الاستلام. يرجع (السجل المحدث، الحالة القديمة)."""
+    d = fix_recv(recv)
+    if row_idx is None or row_idx < 0 or row_idx >= len(d):
+        return d, None
+    old = d.at[row_idx, "حالة الفحص"]
+    d.at[row_idx, "حالة الفحص"] = status if status in INSPECTION_STATUSES else "لم يُفحص"
+    t = num(temp_c)
+    d.at[row_idx, "درجة الحرارة عند الاستلام"] = t if t is not None else ""
+    d.at[row_idx, "ملاحظات الفحص"] = (notes or "").strip()
+    return d, old
+
+def apply_inspection_transition(stock, item, qty_total, old_status, new_status):
+    """تأثير تغيّر حالة الفحص على رصيد المخزون:
+    - دخول حجر/مرفوض: تتشال الكمية من الرصيد (أرضية صفر).
+    - خروج من حجر/مرفوض لمقبول: الكمية بترجع.
+    يرجع (المخزون الجديد، دلتا الكمية الفعلي، ملاحظة). Fail-closed: صنف مش في المخزون ميتعملوش رصيد جديد."""
+    blocked = ("حجر", "مرفوض")
+    was = old_status in blocked
+    now = new_status in blocked
+    if was == now:
+        return stock, 0, ""
+    if stock is None or stock.empty or "الصنف" not in stock.columns:
+        return stock, 0, "مفيش مخزون محمّل — الرصيد مش متأثر."
+    d = stock.copy()
+    names = d["الصنف"].astype(str).map(norm)
+    altn = d["الصنف في القاموس"].astype(str).map(norm) if "الصنف في القاموس" in d.columns else names
+    idx = d.index[(names == norm(item)) | (altn == norm(item))]
+    if len(idx) == 0:
+        return d, 0, "الصنف مش موجود في المخزون — الرصيد مش متأثر (مفيش إنشاء رصيد)."
+    i = idx[0]
+    cur = _pn(d.at[i, "الكمية"], errors="coerce")
+    cur = 0 if pd.isna(cur) else cur
+    q = num(qty_total) or 0
+    if now:
+        removed = min(cur, q)
+        d.at[i, "الكمية"] = cur - removed
+        return d, -removed, f"اتشال {removed:g} من الرصيد للحجر/الرفض (من {q:g} مستلمة)."
+    d.at[i, "الكمية"] = cur + q
+    return d, q, f"رجع {q:g} للرصيد بعد القبول."
 
 def fix_ibarc(df):
     """Normalize a باركود داخلي sheet. Never raises."""
@@ -4478,7 +4555,7 @@ def rep_discount_cap(settings):
     except (TypeError, ValueError):
         return 10.0
 
-BUILD_ID = "169"
+BUILD_ID = "170"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
