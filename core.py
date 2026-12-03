@@ -4323,7 +4323,128 @@ def save_places(settings, places):
     out["places_json"] = _j.dumps(clean or dict(DEFAULT_PLACES), ensure_ascii=False)
     return out
 
-BUILD_ID = "165"
+
+
+# ---------------- v166: فواتير البيع ----------------
+SALE_CHANNELS = ["بالمنطقة", "بالمندوب", "نقدي", "آجل"]
+SALE_INV_COLS = ["رقم الفاتورة", "التاريخ", "العميل", "القناة", "الصنف", "التشغيلة", "الكمية",
+                 "سعر البيع", "الخصم %", "التكلفة", "ملاحظة"]
+
+def fix_sales_inv(df):
+    """يفضّي سطور فواتير البيع: كمية صفر أو سالبة بتتشال، السعر السالب بيتشال،
+    الأرقام العربية بتتقرا، والأعمدة الناقصة بتتعمل فاضية. مفيش تخمين لأي قيمة."""
+    import pandas as pd
+    if df is None or not hasattr(df, "columns"):
+        return pd.DataFrame(columns=SALE_INV_COLS)
+    d = df.copy()
+    for c in SALE_INV_COLS:
+        if c not in d.columns:
+            d[c] = ""
+    d = d[SALE_INV_COLS].copy()
+    for c in ("رقم الفاتورة", "التاريخ", "العميل", "القناة", "الصنف", "التشغيلة", "ملاحظة"):
+        d[c] = d[c].astype(str).str.strip().replace({"nan": "", "None": ""})
+    for c in ("الكمية", "سعر البيع", "الخصم %", "التكلفة"):
+        d[c] = _pn(d[c])
+    d = d[(d["الكمية"].fillna(0) > 0) & (d["سعر البيع"].fillna(-1) >= 0)]
+    d["الخصم %"] = d["الخصم %"].fillna(0).clip(0, 100)
+    return d.reset_index(drop=True)
+
+def next_invoice_no(inv_df):
+    """أول رقم فاتورة فاضل: أكبر رقم + 1، أو 1 لو مفيش فواتير."""
+    d = fix_sales_inv(inv_df)
+    nums = pd.to_numeric(d["رقم الفاتورة"], errors="coerce").dropna()
+    return int(nums.max()) + 1 if len(nums) else 1
+
+def add_invoice_line(inv_df, inv_no, date, customer, channel, item, batch, qty, price, discount_pct=0.0, cost=None, note=""):
+    """يضيف سطر فاتورة بعد الفحص. يرجع (الجدول الجديد، رسالة خطأ أو فاضي).
+    يرفض: كمية مش موجبة، سعر سالب، خصم برة 0-100، قناة مش معروفة، صنف أو عميل فاضي."""
+    errs = []
+    q = _pn(qty)
+    p = _pn(price)
+    try:
+        dsc = float(discount_pct or 0)
+    except (TypeError, ValueError):
+        dsc = None
+    if not (q and q > 0): errs.append("الكمية لازم تكون أكبر من صفر")
+    if p is None or p < 0: errs.append("سعر البيع مش صالح")
+    if dsc is None or not (0 <= dsc <= 100): errs.append("الخصم لازم يكون بين 0 و 100")
+    if channel not in SALE_CHANNELS: errs.append("القناة مش معروفة")
+    if not str(item or "").strip(): errs.append("اكتب الصنف")
+    if not str(customer or "").strip(): errs.append("اكتب العميل")
+    if errs:
+        return fix_sales_inv(inv_df), "، ".join(errs)
+    row = {c: "" for c in SALE_INV_COLS}
+    row.update({"رقم الفاتورة": str(inv_no), "التاريخ": str(date or "").strip(), "العميل": str(customer).strip(),
+                "القناة": channel, "الصنف": str(item).strip(), "التشغيلة": str(batch or "").strip(),
+                "الكمية": q, "سعر البيع": p, "الخصم %": dsc,
+                "التكلفة": (_pn(cost) if cost not in (None, "") else None), "ملاحظة": str(note or "").strip()})
+    import pandas as pd
+    base = fix_sales_inv(inv_df)
+    newr = pd.DataFrame([row], columns=SALE_INV_COLS)
+    if base.empty: return newr, ""
+    return pd.concat([base, newr], ignore_index=True), ""
+
+def invoice_line_total(row):
+    """إجمالي سطر الفاتورة بعد الخصم."""
+    try:
+        return round(float(row["الكمية"]) * float(row["سعر البيع"]) * (1 - float(row.get("الخصم %") or 0) / 100.0), 2)
+    except (TypeError, ValueError, KeyError):
+        return None
+
+def invoice_line_margin(row):
+    """هامش سطر الفاتورة. مفيش تكلفة → None (مش تخمين)."""
+    c = row.get("التكلفة")
+    try:
+        c = float(c)
+    except (TypeError, ValueError):
+        return None
+    t = invoice_line_total(row)
+    if t is None:
+        return None
+    try:
+        return round(t - c * float(row["الكمية"]), 2)
+    except (TypeError, ValueError, KeyError):
+        return None
+
+def get_customers(settings):
+    """العملاء من الإعدادات: {الاسم: {القناة، حد الائتمان}}."""
+    v = _json_get(settings, "customers_json", {})
+    return v if isinstance(v, dict) else {}
+
+def save_customer(settings, name, channel="نقدي", credit_limit=0.0):
+    """يضيف أو يعدل عميل. حد الائتمان 0 = نقدي بس (ممنوع آجل)."""
+    import json as _j
+    out = dict(settings or {})
+    cust = get_customers(out)
+    nm = str(name or "").strip()
+    if not nm:
+        return out
+    try:
+        cl = max(float(credit_limit or 0), 0.0)
+    except (TypeError, ValueError):
+        cl = 0.0
+    cust[nm] = {"channel": channel if channel in SALE_CHANNELS else "نقدي", "credit_limit": cl}
+    out["customers_json"] = _j.dumps(cust, ensure_ascii=False)
+    return out
+
+def customer_credit_left(settings, name, inv_df):
+    """الائتمان المتبقي للعميل: حد الائتمان ناقص إجمالي فواتيره الآجلة. مفيش حد → 0 (آجل ممنوع)."""
+    cust = get_customers(settings).get(name)
+    limit = float(cust.get("credit_limit", 0)) if cust else 0.0
+    d = fix_sales_inv(inv_df)
+    used = 0.0
+    for _, r in d[(d["العميل"] == name) & (d["القناة"] == "آجل")].iterrows():
+        used += invoice_line_total(r) or 0
+    return round(limit - used, 2)
+
+def rep_discount_cap(settings):
+    """سقف الخصم المسموح للمندوب % (افتراضي 10)."""
+    try:
+        return min(max(float((settings or {}).get("rep_discount_cap", 10.0)), 0.0), 100.0)
+    except (TypeError, ValueError):
+        return 10.0
+
+BUILD_ID = "166"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
