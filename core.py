@@ -1429,6 +1429,7 @@ def read_excel_smart(f, fields):
         _raw0 = read_biff_old(_data)   # BIFF2/3/4 (تصدير أورجا القديم) مبتتقريش بالمكتبات العادية
         if _raw0 is None:
             raise ValueError("الملف مش بيتقري: الصيغة دي مش مدعومة. احفظه xlsx أو csv وجرّب تاني.")
+        _raw0 = _orga_decode_df(_raw0)   # العناوين العربية في BIFF القديم بتيجي بترميز معكوس: صلّحه قبل كشف صف العناوين
         xls = None
         _names = ["Sheet1"]
     best = None
