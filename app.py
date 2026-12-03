@@ -181,6 +181,11 @@ _TIPS = {
 
 # v166: hover (desktop) / long-press (touch) explanations on every input field
 _FTIPS = {
+ "اسم المكان": "اسم واضح للرف أو المنطقة (مثال: رف 3 أو ثلاجة اللقاحات). الموقع في شيت المخزون بيتكتب بنفس الاسم علشان الربط يتم.",
+ "النوع": "نوع المكان: رف أو منطقة أو درج أو غرفة. للتنظيم بس ومبيأثرش في الحسابات.",
+ "ثلاجة (سلسلة تبريد 2-8 درجة)": "علّمها لو المكان ثلاجة. قراءات الحرارة للأماكن المعلّمة بس اللي بتتراقب ضد نطاق 2-8 درجة.",
+ "درجة الحرارة المقروءة (°م)": "القراءة اللي شفتها على الترمومتر. بتتسجل يدوي بالتاريخ والوقت، وأي قراءة لثلاجة خارج 2-8 بتظهر في تنبيه.",
+ "رقم المكان اللي عايز تمسحه (السطر الأول رقم 1)": "اكتب رقم السطر من الجدول اللي فوق. لو المكان متسجل عليه قراءات حرارة، القراءات بتفضل في السجل.",
  "اسم المستخدم": "بتكتب اسم المستخدم اللي اتسجلت بيه. لو ناسيه اسأل الأدمن.",
  "كلمة السر": "كلمة سر حسابك. مبنشوفهاش ومبنتبعتش لحد.",
  "الاسم (بيظهر في حسابك)": "اسمك الحقيقي أو اسم الصيدلية — بيظهر ليك بس جوّه حسابك.",
@@ -447,7 +452,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 171 - خطوط التوزيع المتكررة وتقارير البيع واسأل عن البيع"
+_VB_TXT = "✨ نسخة 172 - مواقع التخزين وسلسلة التبريد"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -1062,6 +1067,8 @@ def _mydata_fp():
            _ln(st.session_state.get("mydata_salesh")),
            _ln(st.session_state.get("mydata_trips")),
            _ln(st.session_state.get("mydata_routes")),
+           _ln(st.session_state.get("mydata_storage")),
+           _ln(st.session_state.get("mydata_templog")),
            _ln(st.session_state.get("mydata_audit")),
             repr(sorted((st.session_state.get("mydata_settings") or {}).items())),
             repr((st.session_state.get("obuyer_in") or st.session_state.get("buyer_in") or "",
@@ -1122,6 +1129,8 @@ def _mydata_dl_bytes():
             sales_inv=st.session_state.get("mydata_sales_inv"),
             trips=st.session_state.get("mydata_trips"),
             routes=st.session_state.get("mydata_routes"),
+            storage=st.session_state.get("mydata_storage"),
+            templog=st.session_state.get("mydata_templog"),
             settings=_settings_out())
         st.session_state["mydata_dl_fp"] = _fp
     return st.session_state["mydata_dl_bytes"]
@@ -1134,7 +1143,7 @@ def _merge_md(md):
                       ("reference", True), ("stock", False), ("batches", False), ("returns", False),
                       ("cofix", False), ("approved", False), ("orders", False), ("announcements", False),
                       ("controlled", False), ("recv", False), ("ibarc", False), ("reasons", False),
-                      ("offer_log", False), ("counts", False), ("chain", False), ("audit", False), ("holds", False), ("salesh", False), ("sales_inv", False), ("trips", False), ("routes", False)):
+                      ("offer_log", False), ("counts", False), ("chain", False), ("audit", False), ("holds", False), ("salesh", False), ("sales_inv", False), ("trips", False), ("routes", False), ("storage", False), ("templog", False)):
         st.session_state["mydata_" + _k] = md.get(_k)
         if _salt:
             st.session_state["md_salt"] = st.session_state.get("md_salt", 0) + 1
@@ -1215,6 +1224,13 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("172", "مواقع التخزين وسلسلة التبريد", [
+        "🧊 أماكن التخزين في صفحة المخزون: عرّف أرففك ومناطقك وعلّم مكان «ثلاجة» (سلسلة تبريد 2-8 درجة)",
+        "🌡️ سجل قراءات الحرارة: قراءة يدوية لكل مكان بالتاريخ والوقت ومعلّمة «يدوي»، بتتحفظ في بياناتك",
+        "⚠️ أي قراءة لمكان ثلاجة خارج 2-8 درجة بتظهر في تنبيه خاص بنطاق WHO GDP",
+        "❄️ تقرير الأصناف المبردة: اللي في أماكن الثلاجة، وتحذير لأي صنف يبدو مبرد (زي الانسولين واللقاحات) وموقعه مش ثلاجة",
+        "🔗 الموقع في شيت المخزون بيربط الصنف أو التشغيلة بالمكان اللي عرفته، والربط بالاسم نفسه",
+    ]),
     ("171", "خطوط التوزيع المتكررة وتقارير البيع واسأل عن البيع", [
         "🗺️ خطوط التوزيع في صفحة التوزيع: عرّف خطا باسمه ويومه ومندوبه ووسيلة نقله وضيف عملاءه محطة محطة، وشوف خطوط النهارده بشارة",
         "📈 تقارير البيع في صفحة التوزيع: إجمالي البيع والربح حسب القناة وحسب العميل وأكتر الأصناف بيعا بالكمية، كلها من فواتيرك المسجلة بس",
@@ -2139,8 +2155,80 @@ if _page == "data":
 if _page == "stock":
     page_chip("📦", "المخزون والطلبات", "التنبيه والطلب المقترح وصائد الهامش والمرتجعات", "#b45309", "#f59e0b")
     think_ahead(page="stock")
-    _sub = st.pills("أدوات المخزون", ["📦 المخزون والتنبيه", "🛒 الطلب المقترح", "📋 طلباتي", "⚠️ إعلانات رسمية", "💉 المواد المخدرة", "💸 صائد الهامش", "↩️ المرتجعات", "🧮 وضع الجرد", "🧊 الراكد", "🅰️ تحليل أ/ب/ج", "🔗 سلسلة الطلب", "📊 مؤشرات الجودة"], default="📦 المخزون والتنبيه", key="stock_sub", label_visibility="collapsed")
+    _sub = st.pills("أدوات المخزون", ["📦 المخزون والتنبيه", "🛒 الطلب المقترح", "📋 طلباتي", "⚠️ إعلانات رسمية", "💉 المواد المخدرة", "💸 صائد الهامش", "↩️ المرتجعات", "🧮 وضع الجرد", "🧊 الراكد", "🅰️ تحليل أ/ب/ج", "🔗 سلسلة الطلب", "📊 مؤشرات الجودة", "🌡️ التخزين والتبريد"], default="📦 المخزون والتنبيه", key="stock_sub", label_visibility="collapsed")
     _tipcap(_sub)
+
+    if _sub == "🌡️ التخزين والتبريد":
+        st.subheader("🌡️ أماكن التخزين وسلسلة التبريد")
+        st.caption("عرّف أماكن التخزين عندك (أرفف ومناطق) وعلّم أيها «ثلاجة»، وسجّل قراءات الحرارة بإيدك. الموقع في شيت المخزون بيربط الصنف أو التشغيلة بالمكان. سلسلة التبريد 2-8 درجة حسب إرشادات WHO GDP. كل حاجة بتتحفظ في ملف بياناتي المحدّث.")
+        _stg0 = st.session_state.get("mydata_storage")
+        with st.form("storage_add_form", clear_on_submit=True):
+            _pnm = st.text_input("اسم المكان", key="storage_name_in", placeholder="مثال: رف 3 أو ثلاجة اللقاحات")
+            _pc1, _pc2 = st.columns(2)
+            _ptp = _pc1.selectbox("النوع", STORAGE_TYPES, key="storage_type_in")
+            _pfr = _pc2.checkbox("ثلاجة (سلسلة تبريد 2-8 درجة)", key="storage_fridge_in")
+            _pnt = st.text_input("ملاحظات (اختياري)", key="storage_note_in")
+            _psub = st.form_submit_button("➕ ضيف المكان", use_container_width=True, type="primary")
+        if _psub:
+            _news, _serr = add_storage_place(_stg0, _pnm, _ptp, _pfr, _pnt)
+            if _serr:
+                st.warning(_serr)
+            else:
+                st.session_state["mydata_storage"] = _news
+                st.success("اتحفظ المكان — بينزل مع ملف بياناتي المحدّث.")
+                st.rerun()
+        _stg = fix_storage(st.session_state.get("mydata_storage"))
+        if not _stg.empty:
+            st.table(_stg)
+            with st.form("storage_del_form"):
+                _sdel = st.number_input("رقم المكان اللي عايز تمسحه (السطر الأول رقم 1)", min_value=0, value=0, step=1, key="storage_del_in")
+                _sdok = st.form_submit_button("🗑️ امسح المكان", use_container_width=True)
+            if _sdok and _sdel and int(_sdel) >= 1:
+                _bef2 = len(_stg)
+                _news = remove_storage_place(_stg, int(_sdel) - 1)
+                if len(_news) < _bef2:
+                    st.session_state["mydata_storage"] = _news
+                    st.success("اتمسح المكان.")
+                    st.rerun()
+                else:
+                    st.warning("الرقم ده مش موجود في الجدول.")
+            st.markdown("**🌡️ سجّل قراءة حرارة (يدوي):**")
+            with st.form("temp_add_form", clear_on_submit=True):
+                _tc1, _tc2 = st.columns(2)
+                _tpl = _tc1.selectbox("المكان", _stg["المكان"].tolist(), key="temp_place_in")
+                _ttv = _tc2.number_input("درجة الحرارة المقروءة (°م)", min_value=-30.0, max_value=60.0, value=5.0, step=0.5, key="temp_val_in")
+                _tnt = st.text_input("ملاحظة (اختياري)", key="temp_note_in")
+                st.caption("المصدر: يدوي (إنت اللي بتدخل القراءة) · التاريخ والوقت بيتسجلوا تلقائي وقت الحفظ.")
+                _tsub = st.form_submit_button("➕ سجّل القراءة", use_container_width=True, type="primary")
+            if _tsub:
+                _newt, _terr = add_temp_reading(st.session_state.get("mydata_templog"), _tpl, _ttv, _tnt)
+                if _terr:
+                    st.warning(_terr)
+                else:
+                    st.session_state["mydata_templog"] = _newt
+                    st.success("اتسجلت القراءة.")
+                    st.rerun()
+        else:
+            st.info("مفيش أماكن تخزين متعرفة لسه — ضيف أول مكان من الفورم اللي فوق.")
+        _tl = fix_templog(st.session_state.get("mydata_templog"))
+        if not _tl.empty:
+            st.markdown("**آخر قراءات الحرارة:**")
+            st.table(_tl.iloc[::-1].head(15))
+            _bad = temp_range_bad(_tl, _stg)
+            if not _bad.empty:
+                st.error("⚠️ قراءات خارج نطاق سلسلة التبريد (2-8 درجة) في أماكن معلّمة ثلاجة:")
+                st.table(_bad)
+        st.markdown("**❄️ تقرير الأصناف المبردة:**")
+        _infr, _susp = cold_stock_report(st.session_state.get("mydata_stock"), _stg)
+        if _infr.empty and _susp.empty:
+            st.info("مفيش أصناف مرتبطة بأماكن ثلاجة في المخزون لسه." if st.session_state.get("mydata_stock") is not None else "ارفع بياناتي الأول (المخزون) عشان يظهر التقرير.")
+        else:
+            if not _infr.empty:
+                st.caption("أصناف في أماكن معلّمة ثلاجة:")
+                st.table(_infr)
+            if not _susp.empty:
+                st.warning("⚠️ أصناف يبدو إنها مبردة (زي الانسولين واللقاحات) بس موقعها مش مكان ثلاجة — راجع مكانها:")
+                st.table(_susp)
 
     if _sub == "🅰️ تحليل أ/ب/ج":
         st.subheader("🅰️ تحليل أ/ب/ج وسرعة الدوران")
@@ -4246,7 +4334,7 @@ if _page == "sales":
         _m1, _m2 = st.columns(2)
         _m1.metric("إجمالي المبيعات المسجلة", f"{_tot:,.2f} ج.م")
         _m2.metric("إجمالي الهامش (للسطور اللي ليها تكلفة)", f"{_mg:,.2f} ج.م")
-    st.info("موجود دلوقتي في صفحة التوزيع: حاسبة الرحلة (من و إلى) وسجل الرحلات. وجاي في الإصدار الجاي: خطوط التوزيع المتكررة وتقارير البيع.")
+    st.info("موجود دلوقتي في صفحة التوزيع: حاسبة الرحلة (من و إلى) وسجل الرحلات وخطوط التوزيع المتكررة وتقارير البيع.")
 
 if _page == "dist":
     page_chip("🚚", "التوزيع", "وسائل النقل والأماكن والمسافات", "#1e40af", "#60a5fa")
@@ -4732,4 +4820,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 171 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 172 · Streamlit {st.__version__}")
