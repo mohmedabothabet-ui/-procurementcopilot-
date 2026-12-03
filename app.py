@@ -465,7 +465,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 177 - إصلاح أداء الحفظ السحابي التلقائي"
+_VB_TXT = "✨ نسخة 178 - فشل مغلق كامل في إفراج مرتجع العميل"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -1244,6 +1244,11 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("178", "فشل مغلق كامل في إفراج مرتجع العميل", [
+        "🔒 إصلاح أمان لقيناه بالاختبار الحي: لو قرار إفراج المرتجع اترفض لأن اسم المسؤول أو التعليل ناقص، الكمية الصالحة كانت بتترجع للمخزون رغم إن القرار ماتسجلش",
+        "دلوقتي التحقق وتسجيل القرار بيحصلوا الأول، ومفيش أي تغيير في رصيد المخزون غير بعد ما القرار يتقبل بالكامل",
+        "اتجرب لايف: محاولة إفراج ناقصة البيانات مبقتش تغير الرصيد خالص، والإفراج الموثّق بيرجّع الكمية مرة واحدة بس",
+    ]),
     ("177", "إصلاح أداء الحفظ السحابي التلقائي", [
         "الحفظ السحابي التلقائي كان بيعيد بناء الملف كله ورفعه كل ٥ دقايق طول ما في تعديلات مش منزّلة، حتى لو مفيش أي تغيير من آخر حفظة",
         "دلوقتي بيقارن البصمة: لو مفيش حاجة اتغيرت من آخر حفظ سحابي ناجح، مفيش بناء ولا رفع",
@@ -4803,8 +4808,12 @@ if _page == "dist":
         _pq3 = st.text_input("اسم المسؤول عن قرار الجودة", key="qrel_by")
         _pq4 = st.text_input("تعليل القرار (مثلا بيانات الثبات أو نتيجة الفحص)", key="qrel_why")
         if st.button("💾 سجّل قرار الجودة", use_container_width=True, key="qrel_save"):
-            _errs_q = []
-            if _pq2 == "إفراج للمخزون":
+            # v178: التسجيل والتحقق أولا (فشل مغلق)، وبعد نجاحهما بس يتغير المخزون —
+            # محاولة مرفوضة (مسؤول/تعليل ناقصين) ما كانتش المفروض ترجّع الكمية.
+            _nq, _errs_q = record_quality_release(st.session_state.get("mydata_qrel"), "مرتجع عميل",
+                str(_prow["رقم المرتجع"]), _prow["الصنف"], _prow["التشغيلة"], float(_prow["الصالح تحت الفحص"]),
+                _pq2, _pq3, _pq4)
+            if not _errs_q and _pq2 == "إفراج للمخزون":
                 _stk_q = st.session_state.get("mydata_stock")
                 _nsq, _addedq = apply_return_to_stock(_stk_q, _prow["الصنف"], _prow["التشغيلة"], float(_prow["الصالح تحت الفحص"]))
                 if not _addedq:
@@ -4813,12 +4822,8 @@ if _page == "dist":
                     st.session_state["mydata_stock"] = _nsq
                     st.session_state.pop("_stock_df_cache", None)
             if not _errs_q:
-                _nq, _errs_q = record_quality_release(st.session_state.get("mydata_qrel"), "مرتجع عميل",
-                    str(_prow["رقم المرتجع"]), _prow["الصنف"], _prow["التشغيلة"], float(_prow["الصالح تحت الفحص"]),
-                    _pq2, _pq3, _pq4)
-                if not _errs_q:
-                    st.session_state["mydata_qrel"] = _nq
-                    st.session_state["md_salt"] = st.session_state.get("md_salt", 0) + 1
+                st.session_state["mydata_qrel"] = _nq
+                st.session_state["md_salt"] = st.session_state.get("md_salt", 0) + 1
             if _errs_q:
                 st.warning("، ".join(_errs_q))
             else:
@@ -5113,4 +5118,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 177 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 178 · Streamlit {st.__version__}")
