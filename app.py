@@ -274,6 +274,12 @@ _FTIPS = {
  "جملة الجملة % فوق التكلفة": "نسبة زيادتك للبيع بالجملة الكبيرة (لموزعين). أقل نسبة عادة.",
  "نقدي % فوق التكلفة": "نسبة زيادتك للبيع نقدي كاش. التقريب بيطبق عليها زي الباقي.",
  "اسم وسيلة النقل": "اسم العربية أو الموتوسيكل زي ما بتحب تناديه. بيظهر في حاسبة الرحلة.",
+ "اسم الخط": "اسم خط التوزيع زي ما بتناديه (مثال: خط أبو كبير الخميس). كل المحطات اللي ليها نفس الاسم بتتجمع في خط واحد.",
+ "رقم المحطة اللي عايز تمسحها (السطر الأول رقم 1)": "رقم السطر في جدول الخطوط اللي فوق. اكتب 0 لو مش عايز تمسح حاجة.",
+ "ملاحظات (اختياري)": "أي حاجة تفيدك عن المحطة زي «بيفتح بعد الضهر». بتظهر في جدول الخطوط بس.",
+ "اليوم": "يوم الخط في الأسبوع. المحطة بتظهر في شارة خطوط النهارده لما ييجي يومها.",
+ "المندوب": "اسم المندوب المسؤول عن الخط. اختياري، بيظهر في جدول الخطوط.",
+ "وسيلة النقل": "عربية أو موتوسيكل الخط. اختياري، بيظهر في جدول الخطوط.",
  "تكلفة الكيلو (ج.م)": "تكلفة الكيلومتر الواحد: بنزين وصيانة واستهلاك مقسومين على الكيلو.",
  "اسم المكان": "اسم المنطقة أو المدينة اللي بتوزع لها.",
  "المسافة من مكانك (كم)": "المسافة بالكيلو من مكانك للمكان ده. حاسبة الرحلة بتستخدمها.",
@@ -441,7 +447,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 170 - فحص الاستلام والحجر وسلسلة التبريد"
+_VB_TXT = "✨ نسخة 171 - خطوط التوزيع المتكررة وتقارير البيع واسأل عن البيع"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -1054,6 +1060,8 @@ def _mydata_fp():
            _ln(st.session_state.get("mydata_chain")),
            _ln(st.session_state.get("mydata_holds")),
            _ln(st.session_state.get("mydata_salesh")),
+           _ln(st.session_state.get("mydata_trips")),
+           _ln(st.session_state.get("mydata_routes")),
            _ln(st.session_state.get("mydata_audit")),
             repr(sorted((st.session_state.get("mydata_settings") or {}).items())),
             repr((st.session_state.get("obuyer_in") or st.session_state.get("buyer_in") or "",
@@ -1113,6 +1121,7 @@ def _mydata_dl_bytes():
             salesh=st.session_state.get("mydata_salesh"),
             sales_inv=st.session_state.get("mydata_sales_inv"),
             trips=st.session_state.get("mydata_trips"),
+            routes=st.session_state.get("mydata_routes"),
             settings=_settings_out())
         st.session_state["mydata_dl_fp"] = _fp
     return st.session_state["mydata_dl_bytes"]
@@ -1125,7 +1134,7 @@ def _merge_md(md):
                       ("reference", True), ("stock", False), ("batches", False), ("returns", False),
                       ("cofix", False), ("approved", False), ("orders", False), ("announcements", False),
                       ("controlled", False), ("recv", False), ("ibarc", False), ("reasons", False),
-                      ("offer_log", False), ("counts", False), ("chain", False), ("audit", False), ("holds", False), ("salesh", False), ("sales_inv", False), ("trips", False)):
+                      ("offer_log", False), ("counts", False), ("chain", False), ("audit", False), ("holds", False), ("salesh", False), ("sales_inv", False), ("trips", False), ("routes", False)):
         st.session_state["mydata_" + _k] = md.get(_k)
         if _salt:
             st.session_state["md_salt"] = st.session_state.get("md_salt", 0) + 1
@@ -1206,6 +1215,13 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("171", "خطوط التوزيع المتكررة وتقارير البيع واسأل عن البيع", [
+        "🗺️ خطوط التوزيع في صفحة التوزيع: عرّف خطا باسمه ويومه ومندوبه ووسيلة نقله وضيف عملاءه محطة محطة، وشوف خطوط النهارده بشارة",
+        "📈 تقارير البيع في صفحة التوزيع: إجمالي البيع والربح حسب القناة وحسب العميل وأكتر الأصناف بيعا بالكمية، كلها من فواتيرك المسجلة بس",
+        "💬 اسأل عن البيع: بيعت كام النهارده؟ إجمالي المبيعات؟ أكتر عميل؟ هامش البيع؟ أكتر صنف بيتباع؟ وكل إجابة بتقول مصدرها",
+        "🔒 فشل مغلق في الربح: سطر فاتورة من غير تكلفة مسجلة مش بيتدخل في الربح وعدده بيتقال بصراحة، ولو مفيش تكلفة خالص الربح «غير محسوب»",
+        "🔧 إصلاح: بصمة ملف بياناتي كانت مش بتحسب شيت رحلات التوزيع، فتعديل الرحلات مكانش بينعكس في التحميل — اتصلح وهيحسب رحلات وخطوط",
+    ]),
     ("170", "فحص الاستلام والحجر وسلسلة التبريد", [
         "فحص كل استلام قبل ما يتحسب متاح: تلف ظاهر أو حرارة مبرد خارج 2-8 يروحوا حجر",
         "الأصناف المبردة (انسولين ولقاحات وغيرها) بتتعلّم تلقائي (تقدير تعدله) ولازم قراءة حرارة",
@@ -4086,7 +4102,8 @@ if _page == "ask":
         _sm = ask_smart(_q, stock=st.session_state.get("mydata_stock"), history=st.session_state.get("mydata_history"),
                         recv=st.session_state.get("mydata_recv"), batches=st.session_state.get("mydata_batches"),
                         chain=st.session_state.get("mydata_chain"),
-                        lead_days=int(st.session_state.get("lead_in", 7)), safety_days=int(st.session_state.get("safety_in", 7)))
+                        lead_days=int(st.session_state.get("lead_in", 7)), safety_days=int(st.session_state.get("safety_in", 7)),
+                        sales_inv=st.session_state.get("mydata_sales_inv"))
         _head, _lines, _sug = _sm if _sm is not None else ask_card(_intent, _qq,
                                        stock=st.session_state.get("mydata_stock"),
                                        history=st.session_state.get("mydata_history"),
@@ -4418,7 +4435,73 @@ if _page == "dist":
         _s1.metric("عدد الرحلات", _nt)
         _s2.metric("رحلات خسرانة", _losers)
         _s3.metric("متوسط الهامش %", f"{_avg_m.mean():.1f}%" if len(_avg_m) else "-")
-    st.info("جاي في الإصدار الجاي: خطوط التوزيع المتكررة (خط له منطقة وأيام ومندوب)، وتنبيه «الخط ده بيخسر» لو متوسط رحلاته نزل عن التعادل.")
+    st.subheader("🗺️ خطوط التوزيع المتكررة")
+    st.caption("عرّف خطوطك الثابتة: اسم الخط ويومه ومندوبه ووسيلة نقله، وضيف له العملاء محطة محطة. بتتحفظ في ملف بياناتي المحدّث.")
+    _set_d = st.session_state.get("mydata_settings") or {}
+    _cust_d = sorted(get_customers(_set_d).keys())
+    with st.form("route_add_form", clear_on_submit=True):
+        _rn = st.text_input("اسم الخط", key="route_name_in", placeholder="مثال: خط أبو كبير الخميس")
+        _rc1, _rc2 = st.columns(2)
+        _rd = _rc1.selectbox("اليوم", [""] + ROUTE_DAYS, key="route_day_in")
+        _rrep = _rc2.text_input("المندوب", key="route_rep_in", placeholder="اختياري")
+        _rc3, _rc4 = st.columns(2)
+        _rveh = _rc3.text_input("وسيلة النقل", key="route_veh_in", placeholder="مثال: عربية 1")
+        if _cust_d:
+            _rcust = _rc4.selectbox("العميل", [""] + _cust_d, key="route_cust_in")
+        else:
+            _rcust = _rc4.text_input("العميل", key="route_cust_in2", placeholder="عرّف عملاءك من صفحة البيع الأول")
+        _rnote = st.text_input("ملاحظات (اختياري)", key="route_note_in")
+        _rsub = st.form_submit_button("➕ ضيف المحطة للخط", use_container_width=True, type="primary")
+    if _rsub:
+        _newr, _rerr = add_route_stop(st.session_state.get("mydata_routes"), _rn, _rd, _rrep, _rveh, _rcust, _rnote)
+        if _rerr:
+            st.warning(_rerr)
+        else:
+            st.session_state["mydata_routes"] = _newr
+            st.success("اتحفظت المحطة في الخط — هتنزل مع ملف بياناتي المحدّث.")
+            st.rerun()
+    _rt = fix_routes(st.session_state.get("mydata_routes"))
+    if not _rt.empty:
+        import datetime as _dt171
+        _todayd = ROUTE_DAYS[(_dt171.date.today().weekday() + 2) % 7]
+        _tod = routes_for_day(_rt, _todayd)
+        if not _tod.empty:
+            st.success(f"🗓️ خطوط النهارده ({_todayd}): " + "، ".join(f"{r['الخط']} ← {r['العميل']}" for _, r in _tod.iterrows()))
+        st.table(_rt)
+        with st.form("route_del_form"):
+            _rdel = st.number_input("رقم المحطة اللي عايز تمسحها (السطر الأول رقم 1)", min_value=0, value=0, step=1, key="route_del_in")
+            _rdok = st.form_submit_button("🗑️ امسح المحطة", use_container_width=True)
+        if _rdok and _rdel and int(_rdel) >= 1:
+            _bef = len(_rt)
+            _newr = remove_route_stop(_rt, int(_rdel) - 1)
+            if len(_newr) < _bef:
+                st.session_state["mydata_routes"] = _newr
+                st.success("اتمسحت المحطة.")
+                st.rerun()
+            else:
+                st.warning("الرقم ده مش موجود في الجدول.")
+    else:
+        st.info("مفيش خطوط متعرفة لسه — ضيف أول محطة من الفورم اللي فوق.")
+
+    st.subheader("📈 تقارير البيع")
+    st.caption("أرقام مجمعة من فواتير البيع المسجلة عندك بس. مفيش تخمين: السطر اللي مالوش تكلفة مسجلة مش بيتدخل في الربح خالص.")
+    _inv_r = fix_sales_inv(st.session_state.get("mydata_sales_inv"))
+    if _inv_r.empty:
+        st.info("مفيش فواتير بيع مسجلة لسه — سجّل فواتيرك من صفحة البيع وهتظهر التقارير هنا.")
+    else:
+        _n_r, _rev_r, _prof_r, _noc_r = sales_totals(_inv_r)
+        _m1, _m2, _m3 = st.columns(3)
+        _m1.metric("عدد الفواتير", _n_r)
+        _m2.metric("إجمالي البيع (ج.م)", f"{_rev_r:,.2f}")
+        _m3.metric("الربح (ج.م)", f"{_prof_r:,.2f}" if _prof_r is not None else "غير محسوب")
+        if _noc_r:
+            st.caption(f"تنبيه: {_noc_r} سطر فاتورة مالهمش تكلفة مسجلة، فالربح محسوب من غيرهم (فشل مغلق).")
+        st.markdown("**حسب القناة:**")
+        st.table(sales_by_channel(_inv_r))
+        st.markdown("**حسب العميل (الأعلى بيعا الأول):**")
+        st.table(sales_by_customer(_inv_r).head(15))
+        st.markdown("**أكتر الأصناف بيعا بالكمية:**")
+        st.table(sales_top_items(_inv_r, n=10))
 
 if _page == "accounts":
     page_chip("👥", "الحسابات والاشتراكات", "مستخدمين وباقات - للأدمن", "#7c3aed", "#db2777")
@@ -4649,4 +4732,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 170 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 171 · Streamlit {st.__version__}")
