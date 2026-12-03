@@ -1452,7 +1452,7 @@ def read_excel_smart(f, fields):
 
 # ---------------- unified user data file (بياناتي.xlsx) ----------------
 
-MYDATA_SHEETS = {"links": "روابط", "history": "سجل الأسعار", "suppliers": "الموردين", "settings": "إعدادات", "discounts": "خصومات الأصناف", "public": "أسعار الجمهور", "public_src": "مصدر الأسعار", "item_disc": "أساسي الأصناف", "reference": "أسعار فارما أوفرسيز", "stock": "المخزون", "batches": "التشغيلات", "returns": "مرتجعات ونواقص", "cofix": "تصحيحات الشركات", "approved": "تغييرات معتمدة", "orders": "طلباتي", "announcements": "إعلانات رسمية", "controlled": "سجل مواد مخدرة", "recv": "سجل الاستلام", "ibarc": "باركود داخلي", "reasons": "أسباب القرارات", "offer_log": "سجل العروض", "counts": "فروقات الجرد", "chain": "سلسلة الطلب", "audit": "سجل التدقيق", "holds": "حجز التشغيلات", "salesh": "تاريخ المبيعات", "sales_inv": "فواتير البيع", "trips": "رحلات التوزيع", "routes": "خطوط التوزيع", "storage": "أماكن التخزين", "templog": "سجل الحرارة", "dispatch": "أذون الصرف", "custret": "مرتجعات العملاء"}
+MYDATA_SHEETS = {"links": "روابط", "history": "سجل الأسعار", "suppliers": "الموردين", "settings": "إعدادات", "discounts": "خصومات الأصناف", "public": "أسعار الجمهور", "public_src": "مصدر الأسعار", "item_disc": "أساسي الأصناف", "reference": "أسعار فارما أوفرسيز", "stock": "المخزون", "batches": "التشغيلات", "returns": "مرتجعات ونواقص", "cofix": "تصحيحات الشركات", "approved": "تغييرات معتمدة", "orders": "طلباتي", "announcements": "إعلانات رسمية", "controlled": "سجل مواد مخدرة", "recv": "سجل الاستلام", "ibarc": "باركود داخلي", "reasons": "أسباب القرارات", "offer_log": "سجل العروض", "counts": "فروقات الجرد", "chain": "سلسلة الطلب", "audit": "سجل التدقيق", "holds": "حجز التشغيلات", "salesh": "تاريخ المبيعات", "sales_inv": "فواتير البيع", "trips": "رحلات التوزيع", "routes": "خطوط التوزيع", "storage": "أماكن التخزين", "templog": "سجل الحرارة", "dispatch": "أذون الصرف", "custret": "مرتجعات العملاء", "qrel": "إفراجات الجودة"}
 
 STOCK_SHEET_COLS = ["الصنف", "الكمية", "باركود", "الكود", "الشركة", "الموقع", "المرجح %", "اخر خصم %", "الصنف في القاموس", "إجمالي التكلفة", "إجمالي الكمية", "رصيد الكوته", "الحد الأدنى", "مبيعات الشهر"]
 
@@ -1980,15 +1980,25 @@ def inspect_decision(temp_c=None, cold_required=None, damaged=False, notes=""):
     return "مقبول", "الفحص سليم."
 
 def set_recv_inspection(recv, row_idx, status, temp_c=None, notes=""):
-    """تحديث حالة الفحص لسطر في سجل الاستلام. يرجع (السجل المحدث، الحالة القديمة)."""
+    """تحديث حالة الفحص لسطر في سجل الاستلام. يرجع (السجل المحدث، الحالة القديمة).
+    سجل الانحراف بيفضل: قراءة الحرارة الأولى المسجلة متتكتبش فوقها، وأي قراءة إعادة فحص
+    بتتضاف في ملاحظات الفحص بدل ما تمسح القديم (WHO TRS 1025 Annex 7: قرار الانحراف بيتاخد
+    على أساس بيانات ثبات وتقييم جودة موثّق، مش لأن قراءة لاحقة جوه النطاق)."""
     d = fix_recv(recv)
     if row_idx is None or row_idx < 0 or row_idx >= len(d):
         return d, None
     old = d.at[row_idx, "حالة الفحص"]
     d.at[row_idx, "حالة الفحص"] = status if status in INSPECTION_STATUSES else "لم يُفحص"
     t = num(temp_c)
-    d.at[row_idx, "درجة الحرارة عند الاستلام"] = t if t is not None else ""
-    d.at[row_idx, "ملاحظات الفحص"] = (notes or "").strip()
+    parts = [p for p in [str(d.at[row_idx, "ملاحظات الفحص"] or "").strip(), (notes or "").strip()] if p]
+    if t is not None:
+        _oldt = d.at[row_idx, "درجة الحرارة عند الاستلام"]
+        if _oldt is None or pd.isna(_oldt) or str(_oldt).strip() in ("", "nan"):
+            d.at[row_idx, "درجة الحرارة عند الاستلام"] = t
+        else:
+            parts.append(f"قراءة إعادة فحص: {t:g}°")
+    if parts:
+        d.at[row_idx, "ملاحظات الفحص"] = " | ".join(dict.fromkeys(parts))
     return d, old
 
 def apply_inspection_transition(stock, item, qty_total, old_status, new_status):
@@ -2185,6 +2195,10 @@ def load_my_data(f):
             crd = fix_custreturns(pd.read_excel(xl, MYDATA_SHEETS["custret"]))
             if not crd.empty:
                 out["custret"] = crd
+        if MYDATA_SHEETS["qrel"] in names:
+            qr = fix_qrel(pd.read_excel(xl, MYDATA_SHEETS["qrel"]))
+            if not qr.empty:
+                out["qrel"] = qr
         if MYDATA_SHEETS["holds"] in names:
             hd = fix_holds(pd.read_excel(xl, MYDATA_SHEETS["holds"]))
             if not hd.empty:
@@ -2213,7 +2227,7 @@ def load_my_data(f):
     return out
 
 
-def build_my_data(links=None, history=None, suppliers=None, settings=None, discounts=None, public=None, public_src=None, item_disc=None, reference=None, stock=None, batches=None, returns=None, cofix=None, approved=None, orders=None, announcements=None, controlled=None, recv=None, ibarc=None, reasons=None, offer_log=None, counts=None, chain=None, audit=None, holds=None, salesh=None, sales_inv=None, trips=None, routes=None, storage=None, templog=None, dispatch=None, custret=None):
+def build_my_data(links=None, history=None, suppliers=None, settings=None, discounts=None, public=None, public_src=None, item_disc=None, reference=None, stock=None, batches=None, returns=None, cofix=None, approved=None, orders=None, announcements=None, controlled=None, recv=None, ibarc=None, reasons=None, offer_log=None, counts=None, chain=None, audit=None, holds=None, salesh=None, sales_inv=None, trips=None, routes=None, storage=None, templog=None, dispatch=None, custret=None, qrel=None):
     """Serialize the unified workbook to xlsx bytes. Empty parts become header-only
     sheets so the file always has the same five sheets."""
     links_df = links_to_df(links or {})
@@ -2268,6 +2282,7 @@ def build_my_data(links=None, history=None, suppliers=None, settings=None, disco
         fix_templog(templog).to_excel(w, sheet_name=MYDATA_SHEETS["templog"], index=False)
         fix_dispatch(dispatch).to_excel(w, sheet_name=MYDATA_SHEETS["dispatch"], index=False)
         fix_custreturns(custret).to_excel(w, sheet_name=MYDATA_SHEETS["custret"], index=False)
+        fix_qrel(qrel).to_excel(w, sheet_name=MYDATA_SHEETS["qrel"], index=False)
     return b.getvalue()
 
 
@@ -4580,7 +4595,7 @@ def rep_discount_cap(settings):
     except (TypeError, ValueError):
         return 10.0
 
-BUILD_ID = "175"
+BUILD_ID = "176"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
@@ -7666,3 +7681,163 @@ def apply_return_to_stock(stock, item, batch, qty):
         if pd.notna(tq):
             s.at[i, "إجمالي الكمية"] = tq + q
     return s, True
+
+
+# ---------------- v176: مؤشرات اللوجستيك ----------------
+
+def logistics_metrics(inv, disp, cre, trips):
+    """مؤشرات لوجستيك مجمعة من السجلات المحفوظة بس (فواتير البيع وأذون الصرف ومرتجعات العملاء ورحلات التوزيع).
+    فشل مغلق: أي رقم مش مسجل مبيتحسبش ولا بيتخمّن، والمجاميع اللي مالهاش بيانات بترجع None.
+    يرجع قاموس: عدد الأذون الكلي ولكل حالة ونسبة التسليم، إجمالي الكمية المصروفة في فواتير الأذون
+    المسلّمة، عدد المرتجعات وإجمالي الكمية المرتجعة والتالف وقيمة الفاقد المحسوبة وعدد سطور التالف
+    اللي من غير تكلفة، نسبة الارتجاع من المصروف، وعدد الرحلات وإجمالي الكم والتكاليف وصافي الربح.
+    لا يفشل باستثناء."""
+    out = {"dsp_total": 0, "dsp_pending": 0, "dsp_out": 0, "dsp_done": 0, "dsp_rate": None,
+           "shipped_qty": None, "ret_count": 0, "ret_qty": 0.0, "ret_bad": 0.0,
+           "ret_loss": None, "ret_loss_unknown": 0, "ret_rate": None,
+           "trip_count": 0, "trip_km": None, "trip_cost": None, "trip_profit": None}
+    try:
+        dd = fix_dispatch(disp)
+        if not dd.empty:
+            out["dsp_total"] = int(len(dd))
+            stt = dd["الحالة"].astype(str).str.strip()
+            out["dsp_pending"] = int((stt == "قيد التجهيز").sum())
+            out["dsp_out"] = int((stt == "خرج للتسليم").sum())
+            out["dsp_done"] = int((stt == "اتسلّم").sum())
+            if out["dsp_total"]:
+                out["dsp_rate"] = out["dsp_done"] / out["dsp_total"]
+            inv_done = set(dd.loc[stt == "اتسلّم", "رقم الفاتورة"].astype(str).str.strip())
+            if inv_done:
+                iv = fix_sales_inv(inv)
+                iv = iv[iv["رقم الفاتورة"].astype(str).str.strip().isin(inv_done)]
+                if not iv.empty:
+                    out["shipped_qty"] = float(pd.to_numeric(iv["الكمية"], errors="coerce").fillna(0).sum())
+        cr = fix_custreturns(cre)
+        if not cr.empty:
+            out["ret_count"] = int(len(cr))
+            out["ret_qty"] = float(pd.to_numeric(cr["الكمية المرتجعة"], errors="coerce").fillna(0).sum())
+            bad = pd.to_numeric(cr["تالف (فاقد)"], errors="coerce").fillna(0)
+            out["ret_bad"] = float(bad.sum())
+            badrows = cr[bad > 0]
+            if not badrows.empty:
+                lv = pd.to_numeric(badrows["قيمة الفاقد"], errors="coerce")
+                out["ret_loss_unknown"] = int(lv.isna().sum())
+                if lv.notna().any():
+                    out["ret_loss"] = float(lv.dropna().sum())
+        if out["shipped_qty"]:
+            out["ret_rate"] = out["ret_qty"] / out["shipped_qty"]
+        tr = fix_trips(trips)
+        if not tr.empty:
+            out["trip_count"] = int(len(tr))
+            km = pd.to_numeric(tr["المسافة كم"], errors="coerce")
+            tc = pd.to_numeric(tr["إجمالي التكاليف"], errors="coerce")
+            pf = pd.to_numeric(tr["صافي الربح"], errors="coerce")
+            if km.notna().any():
+                out["trip_km"] = float(km.sum())
+            if tc.notna().any():
+                out["trip_cost"] = float(tc.sum())
+            if pf.notna().any():
+                out["trip_profit"] = float(pf.sum())
+    except Exception:
+        pass
+    return out
+
+
+# ---------------- v176: إفراج الجودة (قرار موثّق قبل ما يبقى أي محجوز أو مرتجع متاح للبيع) ----------------
+
+QREL_COLS = ["التاريخ", "النوع", "المرجع", "الصنف", "التشغيلة", "الكمية", "القرار", "قرار بواسطة", "التعليل", "ملاحظة"]
+QREL_TYPES = ["استلام", "مرتجع عميل"]
+QREL_DECISIONS = ["إفراج للمخزون", "رفض وإعدام"]
+
+def fix_qrel(df):
+    """Normalize a إفراجات الجودة sheet. Never raises; missing columns become empty,
+    rows without صنف or قرار dropped. سجل قرارات الجودة: مين قرر وإيه وإمتى وليه."""
+    if df is None or df.empty:
+        return pd.DataFrame(columns=QREL_COLS)
+    d = df.copy()
+    d.columns = [str(c).strip() for c in d.columns]
+    for c in QREL_COLS:
+        if c not in d.columns:
+            d[c] = ""
+    d = d[QREL_COLS]
+    for c in ("التاريخ", "النوع", "المرجع", "الصنف", "التشغيلة", "القرار", "قرار بواسطة", "التعليل", "ملاحظة"):
+        d[c] = d[c].fillna("").astype(str).str.strip()
+    d["الكمية"] = _tonum(d["الكمية"])
+    d.loc[~d["النوع"].isin(QREL_TYPES), "النوع"] = ""
+    d.loc[~d["القرار"].isin(QREL_DECISIONS), "القرار"] = ""
+    return d[(d["الصنف"] != "") & (d["القرار"] != "")].reset_index(drop=True)
+
+def record_quality_release(qrel, نوع, مرجع, صنف, تشغيلة, كمية, قرار, مسؤول, تعليل, ملاحظة="", date_str=""):
+    """يسجل قرار جودة موثّق. فشل مغلق: النوع والقرار من القوائم المعروفة بس، واسم المسؤول
+    والتعليل إجباريين (قرار من غير مين وليه مش بيتسجل)، والكمية أكبر من صفر، والصنف مطلوب.
+    يرجع (الجدول الجديد، قائمة أخطاء). لا يفشل باستثناء."""
+    errs = []
+    صنف = str(صنف or "").strip()
+    مسؤول = str(مسؤول or "").strip()
+    تعليل = str(تعليل or "").strip()
+    if not صنف:
+        errs.append("الصنف مطلوب")
+    if قرار not in QREL_DECISIONS:
+        errs.append("قرار الجودة لازم يكون إفراج للمخزون أو رفض وإعدام")
+    if not مسؤول:
+        errs.append("اكتب اسم المسؤول عن القرار")
+    if not تعليل:
+        errs.append("اكتب تعليل القرار (مثلا بيانات الثبات أو نتيجة الفحص)")
+    q = num(كمية)
+    if q is None or q <= 0:
+        errs.append("الكمية لازم تكون أكبر من صفر")
+    if errs:
+        return fix_qrel(qrel), errs
+    row = {"التاريخ": date_str or _today_str(), "النوع": نوع if نوع in QREL_TYPES else "",
+           "المرجع": str(مرجع or "").strip(), "الصنف": صنف, "التشغيلة": str(تشغيلة or "").strip(),
+           "الكمية": q, "القرار": قرار, "قرار بواسطة": مسؤول, "التعليل": تعليل,
+           "ملاحظة": str(ملاحظة or "").strip()}
+    d = fix_qrel(qrel)
+    nr = pd.DataFrame([row], columns=QREL_COLS)
+    d = nr if d.empty else pd.concat([d, nr], ignore_index=True)
+    return fix_qrel(d), []
+
+def pending_return_releases(cre, qrel):
+    """سطور مرتجعات العملاء اللي فيها كمية صالحة ولسه ماتاخدش فيها قرار جودة.
+    فشل مغلق: أي سطر صالح ليه قرار مسجل (بنفس رقم المرتجع) مش بيظهر تاني، حتى بعد
+    استرجاع نسخة احتياطية، لأن القرار محفوظ في شيت إفراجات الجودة جوه نفس الملف."""
+    cols = ["رقم المرتجع", "التاريخ", "العميل", "الصنف", "التشغيلة", "الصالح تحت الفحص", "سبب المرتجع"]
+    cr = fix_custreturns(cre)
+    if cr.empty:
+        return pd.DataFrame(columns=cols)
+    good = pd.to_numeric(cr["صالح يرجع للمخزون"], errors="coerce").fillna(0)
+    cr = cr[good > 0]
+    if cr.empty:
+        return pd.DataFrame(columns=cols)
+    done = fix_qrel(qrel)
+    refs = set(done.loc[done["النوع"] == "مرتجع عميل", "المرجع"]) if not done.empty else set()
+    rows = []
+    for _, r in cr.iterrows():
+        ref = str(r["رقم المرتجع"]).strip()
+        if ref in refs:
+            continue
+        rows.append({"رقم المرتجع": ref, "التاريخ": str(r["التاريخ"]).strip(), "العميل": str(r["العميل"]).strip(),
+                     "الصنف": str(r["الصنف"]).strip(), "التشغيلة": str(r["التشغيلة"]).strip(),
+                     "الصالح تحت الفحص": float(r["صالح يرجع للمخزون"]), "سبب المرتجع": str(r["السبب"]).strip()})
+    return pd.DataFrame(rows, columns=cols) if rows else pd.DataFrame(columns=cols)
+
+def release_recv_quarantine(recv, qrel, row_idx, new_status, مسؤول, تعليل, temp_c=None, notes="", date_str=""):
+    """إخراج سطر استلام من حجر أو مرفوض لقبول: لازم قرار جودة موثّق (فشل مغلق).
+    قراءة حرارة لاحقة جوه النطاق لوحدها مش بترجع الصنف متاح؛ الانحراف بيفضل مسجل
+    وقرار الإفراج بينزل في شيت إفراجات الجودة باسم المسؤول والتعليل.
+    يرجع (سجل الاستلام الجديد، سجل الإفراجات الجديد، الحالة القديمة، قائمة أخطاء)."""
+    d = fix_recv(recv)
+    q0 = fix_qrel(qrel)
+    if row_idx is None or row_idx < 0 or row_idx >= len(d):
+        return d, q0, None, ["سطر الاستلام مش موجود"]
+    old = str(d.at[row_idx, "حالة الفحص"]).strip()
+    if old not in ("حجر", "مرفوض") or new_status not in ("مقبول", "مقبول بملاحظات"):
+        return d, q0, old, ["الإفراج ده مش خروج من حجر أو مرفوض لقبول"]
+    q2, errs = record_quality_release(q0, "استلام", f"استلام {row_idx + 1}", d.at[row_idx, "الصنف"], "",
+                                      (d.at[row_idx, "الكمية المستلمة"] if d.at[row_idx, "الكمية المستلمة"] == d.at[row_idx, "الكمية المستلمة"] else 0) +
+                                      (d.at[row_idx, "البونص المستلم"] if d.at[row_idx, "البونص المستلم"] == d.at[row_idx, "البونص المستلم"] else 0),
+                                      "إفراج للمخزون", مسؤول, تعليل, date_str=date_str)
+    if errs:
+        return d, q0, old, errs
+    d2, _ = set_recv_inspection(d, row_idx, new_status, temp_c=temp_c, notes=notes)
+    return d2, q2, old, []

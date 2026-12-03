@@ -186,6 +186,10 @@ _FTIPS = {
  "صالح يرجع للمخزون": "الكمية السليمة اللي هترجع تتباع تاني. بتتضاف لشيت المخزون تلقائي لو الصنف موجود فيه.",
  "تالف (فاقد)": "الكمية التالفة اللي مش هتنفع للبيع. قيمتها بتحسب من تكلفة الوحدة المسجلة في الفاتورة.",
  "سبب المرتجع": "ليه العميل رجّع الصنف: رفض استلام، تالف، قرب انتهاء، زيادة. حقل إجباري.",
+ "اختار المرتجع تحت الفحص": "سطور المرتجعات اللي فيها كمية صالحة لسه مستنية قرار جودة. السطر بيختفي من هنا أول ما قراره يتسجل.",
+ "قرار الجودة": "إفراج للمخزون: الكمية بترجع متاحة للبيع (لو الصنف موجود في شيت المخزون). رفض وإعدام: الكمية متبقاش متاحة أبدا. القرار مش بيترجع فيه.",
+ "اسم المسؤول عن قرار الجودة": "اسم اللي اتخذ القرار فعلا. حقل إجباري — قرار من غير مسؤول مش بيتسجل.",
+ "تعليل القرار (مثلا بيانات الثبات أو نتيجة الفحص)": "سبب القرار ومرجعه (بيانات ثبات، نتيجة فحص، خطاب شركة). حقل إجباري — قرار من غير تعليل مش بيتسجل.",
  "اختار الرحلة": "اختار رحلة محفوظة من سجل الرحلات. التعيين بيتحفظ على الرحلة نفسها.",
  "اسم المستلم": "اسم اللي استلم الطلب فعلا. بيتسجل مع وقت التسليم في إذن الصرف.",
  "التوقيع النصي (المستلم يكتب اسمه بنفسه)": "المستلم يكتب اسمه بنفسه كإثبات استلام. ميرضاش يتسجل التسليم من غيره.",
@@ -461,7 +465,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 175 - مرتجعات العملاء والفاقد من أذون التسليم"
+_VB_TXT = "✨ نسخة 176 - إفراج الجودة ومؤشرات اللوجستيك"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -1080,6 +1084,7 @@ def _mydata_fp():
            _ln(st.session_state.get("mydata_templog")),
            _ln(st.session_state.get("mydata_dispatch")),
            _ln(st.session_state.get("mydata_custret")),
+           _ln(st.session_state.get("mydata_qrel")),
            _ln(st.session_state.get("mydata_audit")),
             repr(sorted((st.session_state.get("mydata_settings") or {}).items())),
             repr((st.session_state.get("obuyer_in") or st.session_state.get("buyer_in") or "",
@@ -1144,6 +1149,7 @@ def _mydata_dl_bytes():
             templog=st.session_state.get("mydata_templog"),
             dispatch=st.session_state.get("mydata_dispatch"),
             custret=st.session_state.get("mydata_custret"),
+            qrel=st.session_state.get("mydata_qrel"),
             settings=_settings_out())
         st.session_state["mydata_dl_fp"] = _fp
     return st.session_state["mydata_dl_bytes"]
@@ -1156,7 +1162,7 @@ def _merge_md(md):
                       ("reference", True), ("stock", False), ("batches", False), ("returns", False),
                       ("cofix", False), ("approved", False), ("orders", False), ("announcements", False),
                       ("controlled", False), ("recv", False), ("ibarc", False), ("reasons", False),
-                      ("offer_log", False), ("counts", False), ("chain", False), ("audit", False), ("holds", False), ("salesh", False), ("sales_inv", False), ("trips", False), ("routes", False), ("storage", False), ("templog", False), ("dispatch", False), ("custret", False)):
+                      ("offer_log", False), ("counts", False), ("chain", False), ("audit", False), ("holds", False), ("salesh", False), ("sales_inv", False), ("trips", False), ("routes", False), ("storage", False), ("templog", False), ("dispatch", False), ("custret", False), ("qrel", False)):
         st.session_state["mydata_" + _k] = md.get(_k)
         if _salt:
             st.session_state["md_salt"] = st.session_state.get("md_salt", 0) + 1
@@ -1237,6 +1243,15 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("176", "إفراج الجودة ومؤشرات اللوجستيك", [
+        "✅ إفراج الجودة: الكمية الصالحة من مرتجع العميل بتفضل «تحت فحص» ومش بترجع متاحة للبيع غير بقرار موثّق باسم مسؤول وتعليل، وقرار الإفراج أو الرفض والإعدام بيتسجل في شيت إفراجات الجودة في ملف بياناتي",
+        "🧊 خروج سطر محجوز أو مرفوض من فحص الاستلام لقبول بقى محتاج نفس قرار الجودة الموثّق، وقراءة الحرارة الأولى (الانحراف) متتكتبش فوقها — قراءة إعادة الفحص بتتسجل في الملاحظات (WHO TRS 1025 Annex 7)",
+        "🔒 فشل مغلق: قرار من غير مسؤول أو تعليل ميرفضش، والإفراج عن صنف مش موجود في المخزون ميرفضش قبل تسجيل القرار، والسجل كله بيفضل محفوظ حتى بعد استرجاع نسخة احتياطية",
+        "📊 لوحة مؤشرات في صفحة التوزيع: عدد الأذون ونسبة التسليم وعدد المرتجعات ونسبة الارتجاع من الكمية المصروفة",
+        "↩️ الفاقد في لمحة: الكمية المرتجعة والتالف وقيمة الفاقد المحسوبة من التكلفة المسجلة",
+        "🚚 الرحلات في اللوحة: عددها وإجمالي الكيلومترات والتكاليف وصافي الربح المسجلين",
+        "🔒 فشل مغلق: اللي مالوش بيانات مسجلة بيظهر «مش محسوب»، وسطور التالف من غير تكلفة بتتقال عددها بصراحة",
+    ]),
     ("175", "مرتجعات العملاء والفاقد من أذون التسليم", [
         "↩️ تسجيل مرتجع عميل من إذن صرف اتسلّم: تختار الإذن والصنف والكمية، وتقسّمها صالح يرجع للمخزون أو تالف (فاقد)",
         "📦 الكمية الصالحة بترجع للمخزون تلقائي لو الصنف موجود في شيت المخزون، وقيمة الفاقد بتحسب من تكلفة الوحدة المسجلة",
@@ -3618,9 +3633,25 @@ if _page == "receive":
         else:
             st.success(f"قرار الفحص المقترح: مقبول — {_why}")
         _rej = st.checkbox("أرفض الاستلام ده نهائيًا (رجعة للمورد)", key="insp_reject")
+        _old_pick = str(_lg0.at[_pi, "حالة الفحص"]).strip()
+        _final = "مرفوض" if _rej else _dec
+        _need_qrel = _old_pick in ("حجر", "مرفوض") and _final in ("مقبول", "مقبول بملاحظات")
+        _qrel_by = _qrel_why = ""
+        if _need_qrel:
+            st.warning("السطر ده محجوز أو مرفوض. رجوعه للمخزون المتاح مش بيحصل بقراءة حرارة جديدة ولا تلقائي — لازم قرار جودة موثّق (WHO TRS 1025 Annex 7): مين قرر وليه، والقرار بينزل في شيت إفراجات الجودة في ملف بياناتي.")
+            _qrel_by = st.text_input("اسم المسؤول عن قرار الجودة", key="insp_qrel_by")
+            _qrel_why = st.text_input("تعليل القرار (مثلا بيانات الثبات أو نتيجة الفحص)", key="insp_qrel_why")
         if st.button("💾 احفظ نتيجة الفحص", use_container_width=True, key="insp_save"):
-            _final = "مرفوض" if _rej else _dec
-            _new_recv, _old_st = set_recv_inspection(st.session_state.get("mydata_recv"), _pi, _final, temp_c=_temp_c, notes=_inotes)
+            if _need_qrel:
+                _new_recv, _new_qrel, _old_st, _qerrs = release_recv_quarantine(
+                    st.session_state.get("mydata_recv"), st.session_state.get("mydata_qrel"),
+                    _pi, _final, _qrel_by, _qrel_why, temp_c=_temp_c, notes=_inotes)
+                if _qerrs:
+                    st.warning("، ".join(_qerrs))
+                    st.stop()
+                st.session_state["mydata_qrel"] = _new_qrel
+            else:
+                _new_recv, _old_st = set_recv_inspection(st.session_state.get("mydata_recv"), _pi, _final, temp_c=_temp_c, notes=_inotes)
             st.session_state["mydata_recv"] = _new_recv
             _qt = (_lg0.at[_pi, "الكمية المستلمة"] if _lg0.at[_pi, "الكمية المستلمة"] == _lg0.at[_pi, "الكمية المستلمة"] else 0) + \
                   (_lg0.at[_pi, "البونص المستلم"] if _lg0.at[_pi, "البونص المستلم"] == _lg0.at[_pi, "البونص المستلم"] else 0)
@@ -4363,7 +4394,7 @@ if _page == "sales":
         _m1, _m2 = st.columns(2)
         _m1.metric("إجمالي المبيعات المسجلة", f"{_tot:,.2f} ج.م")
         _m2.metric("إجمالي الهامش (للسطور اللي ليها تكلفة)", f"{_mg:,.2f} ج.م")
-    st.info("موجود دلوقتي في صفحة التوزيع: حاسبة الرحلة (من و إلى) وسجل الرحلات وخطوط التوزيع المتكررة وتجهيز وصرف الطلبات وتقارير البيع.")
+    st.info("موجود دلوقتي في صفحة التوزيع: حاسبة الرحلة (من و إلى) وسجل الرحلات وخطوط التوزيع المتكررة وتجهيز وصرف الطلبات والمرتجعات ومؤشرات اللوجستيك وتقارير البيع.")
 
 if _page == "dist":
     page_chip("🚚", "التوزيع", "وسائل النقل والأماكن والمسافات", "#1e40af", "#60a5fa")
@@ -4730,13 +4761,7 @@ if _page == "dist":
                     st.session_state["mydata_custret"] = _newr
                     _msg_r = f"اتسجل مرتجع رقم {_rno}."
                     if float(_rg) > 0:
-                        _stk_r = st.session_state.get("mydata_stock")
-                        _ns, _added = apply_return_to_stock(_stk_r, _ln_r["الصنف"], _ln_r["التشغيلة"], float(_rg))
-                        if _added:
-                            st.session_state["mydata_stock"] = _ns
-                            _msg_r += f" الكمية الصالحة ({float(_rg):g}) رجعت للمخزون."
-                        else:
-                            _msg_r += " الكمية الصالحة مترجعتش للمخزون: الصنف مش موجود في شيت المخزون أو كميته الحالية مش مسجلة."
+                        _msg_r += f" الكمية الصالحة ({float(_rg):g}) بقت «تحت فحص الجودة» — مش متاحة للبيع ولا الصرف لحد ما يتسجل قرار إفراج من قسم إفراج الجودة تحت."
                     _row_r = _newr[_newr["رقم المرتجع"] == str(_rno)].iloc[0]
                     if float(_rb) > 0:
                         _lv = _row_r["قيمة الفاقد"]
@@ -4757,6 +4782,80 @@ if _page == "dist":
             else:
                 _cap += "."
             st.caption(_cap)
+
+    st.subheader("✅ إفراج الجودة لمرتجع تحت الفحص")
+    st.caption("الكمية الصالحة اللي رجعت من العملاء مش بترجع متاحة للبيع تلقائي: بتفضل «تحت فحص الجودة» لحد قرار موثّق (إفراج للمخزون أو رفض وإعدام) باسم المسؤول والتعليل، وبيتسجل في شيت إفراجات الجودة في ملف بياناتي. القرار المسجل مش بيترجع فيه.")
+    _pend_q = pending_return_releases(st.session_state.get("mydata_custret"), st.session_state.get("mydata_qrel"))
+    if _pend_q.empty:
+        st.caption("مفيش كميات صالحة مستنية قرار جودة دلوقتي.")
+    else:
+        _pq1 = st.selectbox("اختار المرتجع تحت الفحص", range(len(_pend_q)), key="qrel_pick",
+                            format_func=lambda i: f"مرتجع {_pend_q.iloc[i]['رقم المرتجع']} — {_pend_q.iloc[i]['الصنف']} — صالح {_pend_q.iloc[i]['الصالح تحت الفحص']:g} — {_pend_q.iloc[i]['سبب المرتجع']}")
+        _prow = _pend_q.iloc[int(_pq1)]
+        _pq2 = st.radio("قرار الجودة", ["إفراج للمخزون", "رفض وإعدام"], key="qrel_dec", horizontal=True)
+        _pq3 = st.text_input("اسم المسؤول عن قرار الجودة", key="qrel_by")
+        _pq4 = st.text_input("تعليل القرار (مثلا بيانات الثبات أو نتيجة الفحص)", key="qrel_why")
+        if st.button("💾 سجّل قرار الجودة", use_container_width=True, key="qrel_save"):
+            _errs_q = []
+            if _pq2 == "إفراج للمخزون":
+                _stk_q = st.session_state.get("mydata_stock")
+                _nsq, _addedq = apply_return_to_stock(_stk_q, _prow["الصنف"], _prow["التشغيلة"], float(_prow["الصالح تحت الفحص"]))
+                if not _addedq:
+                    _errs_q.append("مقدرناش نرجّع الكمية للمخزون: الصنف مش موجود في شيت المخزون أو كميته الحالية مش مسجلة. ضيفه للمخزون الأول وبعدين افرج — القرار ماتسجلش.")
+                else:
+                    st.session_state["mydata_stock"] = _nsq
+                    st.session_state.pop("_stock_df_cache", None)
+            if not _errs_q:
+                _nq, _errs_q = record_quality_release(st.session_state.get("mydata_qrel"), "مرتجع عميل",
+                    str(_prow["رقم المرتجع"]), _prow["الصنف"], _prow["التشغيلة"], float(_prow["الصالح تحت الفحص"]),
+                    _pq2, _pq3, _pq4)
+                if not _errs_q:
+                    st.session_state["mydata_qrel"] = _nq
+                    st.session_state["md_salt"] = st.session_state.get("md_salt", 0) + 1
+            if _errs_q:
+                st.warning("، ".join(_errs_q))
+            else:
+                if _pq2 == "إفراج للمخزون":
+                    st.success(f"اتفرج عن {_prow['الصالح تحت الفحص']:g} من «{_prow['الصنف']}» ورجعت للمخزون المتاح، والقرار اتسجل باسم {_pq3.strip()}.")
+                else:
+                    st.warning(f"اتسجل رفض وإعدام {_prow['الصالح تحت الفحص']:g} من «{_prow['الصنف']}» — مبقتش متاحة للبيع، والقرار اتسجل باسم {_pq3.strip()}.")
+                st.rerun()
+    _qdone = fix_qrel(st.session_state.get("mydata_qrel"))
+    if not _qdone.empty:
+        st.markdown("**سجل قرارات الجودة:**")
+        st.table(_qdone[::-1].head(10))
+
+    st.subheader("📊 مؤشرات اللوجستيك")
+    st.caption("أرقام مجمعة من أذون الصرف ومرتجعات العملاء ورحلات التوزيع المسجلة عندك بس. اللي مالوش بيانات بيظهر «مش محسوب»، مفيش تخمين.")
+    _lm = logistics_metrics(st.session_state.get("mydata_sales_inv"), st.session_state.get("mydata_dispatch"),
+                            st.session_state.get("mydata_custret"), st.session_state.get("mydata_trips"))
+    if _lm["dsp_total"] == 0 and _lm["ret_count"] == 0 and _lm["trip_count"] == 0:
+        st.info("لسه مفيش أذون ولا مرتجعات ولا رحلات مسجلة — المؤشرات بتتجمع من شغلك في صفحة التوزيع.")
+    else:
+        _g1, _g2, _g3, _g4 = st.columns(4)
+        _g1.metric("عدد الأذون", _lm["dsp_total"], help="كل أذون الصرف المسجلة، مهما كانت حالتها")
+        _g2.metric("نسبة التسليم", f"{_lm['dsp_rate']*100:.0f}%" if _lm["dsp_rate"] is not None else "مش محسوب",
+                   help="الأذون اللي وصلت لحالة اتسلّم من كل الأذون")
+        _g3.metric("عدد المرتجعات", _lm["ret_count"], help="سطور مرتجعات العملاء المسجلة")
+        _g4.metric("نسبة الارتجاع", f"{_lm['ret_rate']*100:.1f}%" if _lm["ret_rate"] is not None else "مش محسوب",
+                   help="الكمية المرتجعة من إجمالي الكمية المصروفة في فواتير الأذون المسلّمة")
+        _h1, _h2, _h3, _h4 = st.columns(4)
+        _h1.metric("الكمية المرتجعة", f"{_lm['ret_qty']:g}")
+        _h2.metric("التالف (فاقد)", f"{_lm['ret_bad']:g}")
+        _h3.metric("قيمة الفاقد", f"{_lm['ret_loss']:,.2f} ج.م" if _lm["ret_loss"] is not None else "مش محسوبة",
+                   help="تالف × تكلفة الوحدة المسجلة؛ السطر اللي مالوش تكلفة مش بيتدخل")
+        _h4.metric("رحلات التوزيع", _lm["trip_count"])
+        _cap_g = f"حالة الأذون: قيد التجهيز {_lm['dsp_pending']} · خرج للتسليم {_lm['dsp_out']} · اتسلّم {_lm['dsp_done']}."
+        if _lm["ret_loss_unknown"]:
+            _cap_g += f" وفيه {_lm['ret_loss_unknown']} سطر تالف من غير تكلفة مسجلة، قيمتهم مش محسوبة (فشل مغلق)."
+        if _lm["trip_km"] is not None:
+            _cap_g += f" الرحلات: إجمالي {_lm['trip_km']:g} كم"
+            if _lm["trip_cost"] is not None:
+                _cap_g += f" بتكاليف {_lm['trip_cost']:,.2f} ج.م"
+            if _lm["trip_profit"] is not None:
+                _cap_g += f" وصافي ربح {_lm['trip_profit']:,.2f} ج.م"
+            _cap_g += "."
+        st.caption(_cap_g)
 
     st.subheader("📈 تقارير البيع")
     st.caption("أرقام مجمعة من فواتير البيع المسجلة عندك بس. مفيش تخمين: السطر اللي مالوش تكلفة مسجلة مش بيتدخل في الربح خالص.")
@@ -5007,4 +5106,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 175 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 176 · Streamlit {st.__version__}")
