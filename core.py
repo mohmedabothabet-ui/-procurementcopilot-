@@ -1452,7 +1452,7 @@ def read_excel_smart(f, fields):
 
 # ---------------- unified user data file (بياناتي.xlsx) ----------------
 
-MYDATA_SHEETS = {"links": "روابط", "history": "سجل الأسعار", "suppliers": "الموردين", "settings": "إعدادات", "discounts": "خصومات الأصناف", "public": "أسعار الجمهور", "public_src": "مصدر الأسعار", "item_disc": "أساسي الأصناف", "reference": "أسعار فارما أوفرسيز", "stock": "المخزون", "batches": "التشغيلات", "returns": "مرتجعات ونواقص", "cofix": "تصحيحات الشركات", "approved": "تغييرات معتمدة", "orders": "طلباتي", "announcements": "إعلانات رسمية", "controlled": "سجل مواد مخدرة", "recv": "سجل الاستلام", "ibarc": "باركود داخلي", "reasons": "أسباب القرارات", "offer_log": "سجل العروض", "counts": "فروقات الجرد", "chain": "سلسلة الطلب", "audit": "سجل التدقيق", "holds": "حجز التشغيلات", "salesh": "تاريخ المبيعات", "sales_inv": "فواتير البيع", "trips": "رحلات التوزيع"}
+MYDATA_SHEETS = {"links": "روابط", "history": "سجل الأسعار", "suppliers": "الموردين", "settings": "إعدادات", "discounts": "خصومات الأصناف", "public": "أسعار الجمهور", "public_src": "مصدر الأسعار", "item_disc": "أساسي الأصناف", "reference": "أسعار فارما أوفرسيز", "stock": "المخزون", "batches": "التشغيلات", "returns": "مرتجعات ونواقص", "cofix": "تصحيحات الشركات", "approved": "تغييرات معتمدة", "orders": "طلباتي", "announcements": "إعلانات رسمية", "controlled": "سجل مواد مخدرة", "recv": "سجل الاستلام", "ibarc": "باركود داخلي", "reasons": "أسباب القرارات", "offer_log": "سجل العروض", "counts": "فروقات الجرد", "chain": "سلسلة الطلب", "audit": "سجل التدقيق", "holds": "حجز التشغيلات", "salesh": "تاريخ المبيعات", "sales_inv": "فواتير البيع", "trips": "رحلات التوزيع", "routes": "خطوط التوزيع"}
 
 STOCK_SHEET_COLS = ["الصنف", "الكمية", "باركود", "الكود", "الشركة", "الموقع", "المرجح %", "اخر خصم %", "الصنف في القاموس", "إجمالي التكلفة", "إجمالي الكمية", "رصيد الكوته", "الحد الأدنى", "مبيعات الشهر"]
 
@@ -2071,7 +2071,7 @@ def load_my_data(f):
     links (offer->stock mapping), history (DataFrame or None), suppliers (DataFrame or
     None), settings (dict of str->value). Missing sheets or an unreadable file give
     empty parts; this never raises."""
-    out = {"links": {}, "history": None, "suppliers": None, "settings": {}, "discounts": None, "public": None, "public_src": None, "item_disc": None, "reference": None, "stock": None, "batches": None, "returns": None, "cofix": None, "approved": None, "orders": None, "announcements": None, "controlled": None, "recv": None, "ibarc": None, "reasons": None, "chain": None, "audit": None, "holds": None, "salesh": None, "sales_inv": None, "trips": None}
+    out = {"links": {}, "history": None, "suppliers": None, "settings": {}, "discounts": None, "public": None, "public_src": None, "item_disc": None, "reference": None, "stock": None, "batches": None, "returns": None, "cofix": None, "approved": None, "orders": None, "announcements": None, "controlled": None, "recv": None, "ibarc": None, "reasons": None, "chain": None, "audit": None, "holds": None, "salesh": None, "sales_inv": None, "trips": None, "routes": None}
     if isinstance(f, (bytes, bytearray)):
         f = io.BytesIO(f)
     try:
@@ -2165,6 +2165,10 @@ def load_my_data(f):
             tr = fix_trips(pd.read_excel(xl, MYDATA_SHEETS["trips"]))
             if not tr.empty:
                 out["trips"] = tr
+        if MYDATA_SHEETS["routes"] in names:
+            rt = fix_routes(pd.read_excel(xl, MYDATA_SHEETS["routes"]))
+            if not rt.empty:
+                out["routes"] = rt
         if MYDATA_SHEETS["holds"] in names:
             hd = fix_holds(pd.read_excel(xl, MYDATA_SHEETS["holds"]))
             if not hd.empty:
@@ -2193,7 +2197,7 @@ def load_my_data(f):
     return out
 
 
-def build_my_data(links=None, history=None, suppliers=None, settings=None, discounts=None, public=None, public_src=None, item_disc=None, reference=None, stock=None, batches=None, returns=None, cofix=None, approved=None, orders=None, announcements=None, controlled=None, recv=None, ibarc=None, reasons=None, offer_log=None, counts=None, chain=None, audit=None, holds=None, salesh=None, sales_inv=None, trips=None):
+def build_my_data(links=None, history=None, suppliers=None, settings=None, discounts=None, public=None, public_src=None, item_disc=None, reference=None, stock=None, batches=None, returns=None, cofix=None, approved=None, orders=None, announcements=None, controlled=None, recv=None, ibarc=None, reasons=None, offer_log=None, counts=None, chain=None, audit=None, holds=None, salesh=None, sales_inv=None, trips=None, routes=None):
     """Serialize the unified workbook to xlsx bytes. Empty parts become header-only
     sheets so the file always has the same five sheets."""
     links_df = links_to_df(links or {})
@@ -2243,6 +2247,7 @@ def build_my_data(links=None, history=None, suppliers=None, settings=None, disco
         fix_sales_hist(salesh).to_excel(w, sheet_name=MYDATA_SHEETS["salesh"], index=False)
         fix_sales_inv(sales_inv).to_excel(w, sheet_name=MYDATA_SHEETS["sales_inv"], index=False)
         fix_trips(trips).to_excel(w, sheet_name=MYDATA_SHEETS["trips"], index=False)
+        fix_routes(routes).to_excel(w, sheet_name=MYDATA_SHEETS["routes"], index=False)
     return b.getvalue()
 
 
@@ -4555,7 +4560,7 @@ def rep_discount_cap(settings):
     except (TypeError, ValueError):
         return 10.0
 
-BUILD_ID = "170"
+BUILD_ID = "171"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
@@ -5595,6 +5600,17 @@ def parse_ask2(q):
         return "expiring"
     if re.search(r"ايه الناقص|الناقص|اطلب ايه|محتاج اطلب|المفروض اطلب|هيخلص|قرب (يخلص|ينفد)|نواقص", t):
         return "shortage"
+    # v171: اسأل عن البيع
+    if re.search(r"(بيعت|بعت|اتباع|اتبعت).{0,25}(النهارده|اليوم|النهار)|مبيعات (النهارده|اليوم)", t):
+        return "sales_today"
+    if re.search(r"(اكتر|احسن|افضل).{0,15}عميل|عميل.{0,15}(اكتر|كتر)", t):
+        return "top_customer"
+    if re.search(r"هامش (البيع|المبيعات|الفواتير)|كسبت كام|ربح (البيع|المبيعات|الفواتير)|صافي (البيع|المبيعات|الربح)", t):
+        return "sales_margin"
+    if re.search(r"(اكتر|اسرع).{0,15}صنف.{0,15}(بيع|بيتباع|مبيع)|صنف بيتباع (كتير|اكتر)|اللي بيتباع (كتير|اكتر)", t):
+        return "top_sold"
+    if re.search(r"(اجمالي|كام|قد ايه).{0,25}(مبيعات|فواتير البيع|البيع)|مبيعاتي (كام|قد)", t):
+        return "sales_total"
     return ""
 
 def detect_anomalies(history=None, recv=None, jump_pct=25.0, qty_x=10.0):
@@ -5628,7 +5644,7 @@ def detect_anomalies(history=None, recv=None, jump_pct=25.0, qty_x=10.0):
         pass
     return out
 
-def ask_smart(q, stock=None, history=None, recv=None, batches=None, chain=None, lead_days=7, safety_days=7, today=None):
+def ask_smart(q, stock=None, history=None, recv=None, batches=None, chain=None, lead_days=7, safety_days=7, today=None, sales_inv=None):
     """Answer a second-layer question strictly from the user's own sheets. Returns (head, lines, suggestion) or None
     when the question is not a second-layer one. Every answer names its source and says plainly what data is missing."""
     import datetime as _dt
@@ -5636,6 +5652,43 @@ def ask_smart(q, stock=None, history=None, recv=None, batches=None, chain=None, 
     if not intent:
         return None
     t = today or _dt.date.today()
+    if intent in ("sales_today", "sales_total", "top_customer", "sales_margin", "top_sold"):
+        d = fix_sales_inv(sales_inv)
+        if d.empty:
+            return ("بيانات ناقصة: مفيش فواتير بيع مسجلة عندك.", [], "سجّل فواتير البيع من صفحة البيع الأول، وكل الأرقام هنا من سجلك إنت.")
+        dd = _inv_amounts(sales_inv)
+        dd["_d"] = _pdt(dd["التاريخ"])
+        if intent == "sales_today":
+            n, rev, prof, no_cost = sales_totals(sales_inv, day=t)
+            if n == 0:
+                return ("مفيش فواتير بيع بتاريخ النهارده في سجلك.", [], "الإجمالي من فواتير البيع المسجلة بس.")
+            _pt = f"{prof:g} ج.م" if prof is not None else "غير محسوب (مفيش تكلفة مسجلة)"
+            lines = [f"• {n} فاتورة، إجمالي البيع {rev:g} ج.م، الربح {_pt}" + (f" (الربح من غير {no_cost} سطر مالهمش تكلفة مسجلة)" if (no_cost and prof is not None) else "")]
+            return (f"مبيعات النهارده {t.isoformat()} (من سجل فواتير البيع):", lines, "")
+        if intent == "sales_total":
+            n, rev, prof, no_cost = sales_totals(sales_inv)
+            rng = dd["_d"].dropna()
+            span = f"من {rng.min().date().isoformat()} لـ {rng.max().date().isoformat()}" if len(rng) else "التواريخ مش مقروءة"
+            _pt = f"{prof:g} ج.م" if prof is not None else "غير محسوب (مفيش تكلفة مسجلة)"
+            lines = [f"• {n} فاتورة ({span})، إجمالي البيع {rev:g} ج.م، الربح {_pt}" + (f" (الربح من غير {no_cost} سطر مالهمش تكلفة مسجلة)" if (no_cost and prof is not None) else "")]
+            return ("إجمالي المبيعات (من سجل فواتير البيع كله):", lines, "")
+        if intent == "top_customer":
+            g = sales_by_customer(sales_inv).head(5)
+            lines = [f"• {r['العميل']}: {r['إجمالي البيع']:g} ج.م في {r['عدد الفواتير']} فاتورة، ربح {r['الربح']:g} ج.م" for _, r in g.iterrows()]
+            return ("أكتر العملاء شراء (من سجل فواتير البيع):", lines, "")
+        if intent == "sales_margin":
+            n, rev, prof, no_cost = sales_totals(sales_inv)
+            if prof is None:
+                return ("هامش البيع: غير محسوب - مفيش ولا سطر فاتورة ليه تكلفة مسجلة (فشل مغلق، مش تخمين).", [], "سجّل تكلفة الشراء في سطور الفواتير علشان يتحسب الربح.")
+            pct = (prof / rev * 100.0) if rev > 0 else 0.0
+            lines = [f"• إجمالي البيع {rev:g} ج.م، الربح {prof:g} ج.م، الهامش {pct:.1f}%"]
+            if no_cost:
+                lines.append(f"• تنبيه: {no_cost} سطر مالهمش تكلفة مسجلة، فالربح ناقصهم (فشل مغلق، مش تخمين).")
+            return ("هامش البيع (من سجل فواتير البيع وتكلفة الشراء المسجلة):", lines, "")
+        if intent == "top_sold":
+            g = sales_top_items(sales_inv, n=10)
+            lines = [f"• {r['الصنف']}: {r['الكمية المباعة']:g} قطعة، بيع {r['إجمالي البيع']:g} ج.م" for _, r in g.iterrows()]
+            return ("أكتر الأصناف بيعا بالكمية (من سجل فواتير البيع):", lines, "")
     if intent == "shortage":
         if stock is None or len(stock) == 0:
             return ("بيانات ناقصة: مفيش شيت مخزون.", [], "ارفع بياناتي.xlsx فيها المخزون.")
@@ -7082,3 +7135,111 @@ def osrm_distance_km(city_a, city_b):
         return km, "المسافة على الطريق من OSRM / OpenStreetMap (تقدير) — © OpenStreetMap contributors, ODbL"
     except Exception as e:
         return None, "تعذر الاتصال بخادم الخرائط - المسافة تتكتب يدوي"
+
+# ==================== v171: خطوط التوزيع المتكررة وتقارير البيع واسأل عن البيع ====================
+ROUTE_COLS = ["الخط", "اليوم", "المندوب", "وسيلة النقل", "العميل", "ملاحظات"]
+ROUTE_DAYS = ["السبت", "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة"]
+
+def fix_routes(df):
+    """يفضّي شيت خطوط التوزيع: صف من غير خط أو عميل بيتشال، يوم غلط بيتفضّى،
+    مفيش تخمين لأي قيمة. لا يفشل أبدا."""
+    if df is None or not hasattr(df, "columns"):
+        return pd.DataFrame(columns=ROUTE_COLS)
+    d = df.copy()
+    d.columns = [str(c).strip() for c in d.columns]
+    for c in ROUTE_COLS:
+        if c not in d.columns:
+            d[c] = ""
+    d = d[ROUTE_COLS].copy()
+    for c in ROUTE_COLS:
+        d[c] = d[c].fillna("").astype(str).str.strip()
+    d.loc[~d["اليوم"].isin(ROUTE_DAYS), "اليوم"] = ""
+    return d[(d["الخط"] != "") & (d["العميل"] != "")].reset_index(drop=True)
+
+def add_route_stop(routes, route, day, rep, vehicle, customer, notes=""):
+    """يضيف محطة لخط توزيع. يرجع (الجدول الجديد، رسالة خطأ أو فاضي). فشل مغلق: اسم خط أو عميل فاضي = مفيش إضافة."""
+    d = fix_routes(routes)
+    route, customer = str(route or "").strip(), str(customer or "").strip()
+    if not route or not customer:
+        return d, "اكتب اسم الخط واختار العميل الأول."
+    row = {"الخط": route, "اليوم": day if day in ROUTE_DAYS else "", "المندوب": str(rep or "").strip(),
+           "وسيلة النقل": str(vehicle or "").strip(), "العميل": customer, "ملاحظات": str(notes or "").strip()}
+    return pd.concat([d, pd.DataFrame([row])], ignore_index=True), ""
+
+def remove_route_stop(routes, row_idx):
+    """يمسح محطة برقم سطرها الظاهر. رقم خارج النطاق = مفيش تغيير (فشل مغلق)."""
+    d = fix_routes(routes)
+    try:
+        i = int(row_idx)
+    except (TypeError, ValueError):
+        return d
+    if i < 0 or i >= len(d):
+        return d
+    return d.drop(d.index[i]).reset_index(drop=True)
+
+def route_names(routes):
+    return sorted(fix_routes(routes)["الخط"].unique().tolist())
+
+def routes_for_day(routes, day):
+    """محطات يوم معين مرتبة بالخط ثم بترتيب الكتابة."""
+    d = fix_routes(routes)
+    return d[d["اليوم"] == day].reset_index(drop=True)
+
+def _inv_amounts(inv):
+    """سطور فواتير البيع بإجمالي وربح كل سطر. الصافي = الكمية × السعر بعد الخصم.
+    الربح بيتحسب بس لما التكلفة مسجلة (فشل مغلق: من غير تكلفة الربح NaN مش صفر)."""
+    d = fix_sales_inv(inv)
+    if d.empty:
+        d["_صافي"] = pd.Series(dtype=float)
+        d["_ربح"] = pd.Series(dtype=float)
+        return d
+    d = d.copy()
+    _unit = d["سعر البيع"].fillna(0) * (1 - d["الخصم %"].fillna(0) / 100.0)
+    d["_صافي"] = d["الكمية"].fillna(0) * _unit
+    d["_ربح"] = d["الكمية"].fillna(0) * (_unit - d["التكلفة"])
+    return d
+
+def sales_by_channel(inv):
+    """إجمالي البيع والربح حسب القناة. القنوات من فواتيره هو، مش قائمة ثابتة."""
+    d = _inv_amounts(inv)
+    if d.empty:
+        return pd.DataFrame(columns=["القناة", "عدد الفواتير", "إجمالي البيع", "الربح"])
+    d = d.copy()
+    d["القناة"] = d["القناة"].replace("", "غير محددة")
+    g = d.groupby("القناة").agg(**{"عدد الفواتير": ("رقم الفاتورة", "nunique"), "إجمالي البيع": ("_صافي", "sum")}).reset_index()
+    p = d.groupby("القناة")["_ربح"].sum(min_count=1).reset_index().rename(columns={"_ربح": "الربح"})
+    return g.merge(p, on="القناة").sort_values("إجمالي البيع", ascending=False)
+
+def sales_by_customer(inv):
+    """إجمالي البيع والربح حسب العميل، الأعلى بيعا الأول."""
+    d = _inv_amounts(inv)
+    if d.empty:
+        return pd.DataFrame(columns=["العميل", "عدد الفواتير", "إجمالي البيع", "الربح"])
+    d = d.copy()
+    d["العميل"] = d["العميل"].replace("", "غير مسمى")
+    g = d.groupby("العميل").agg(**{"عدد الفواتير": ("رقم الفاتورة", "nunique"), "إجمالي البيع": ("_صافي", "sum")}).reset_index()
+    p = d.groupby("العميل")["_ربح"].sum(min_count=1).reset_index().rename(columns={"_ربح": "الربح"})
+    return g.merge(p, on="العميل").sort_values("إجمالي البيع", ascending=False)
+
+def sales_top_items(inv, n=10):
+    """أكتر الأصناف بيعا بالكمية، مع إجمالي البيع."""
+    d = _inv_amounts(inv)
+    if d.empty:
+        return pd.DataFrame(columns=["الصنف", "الكمية المباعة", "إجمالي البيع"])
+    g = (d.groupby("الصنف")
+           .agg(**{"الكمية المباعة": ("الكمية", "sum"), "إجمالي البيع": ("_صافي", "sum")})
+           .reset_index().sort_values(["الكمية المباعة", "إجمالي البيع"], ascending=False))
+    return g.head(int(n)).reset_index(drop=True)
+
+def sales_totals(inv, day=None):
+    """(عدد الفواتير، إجمالي البيع، الربح، عدد السطور الناقصة تكلفة) ليوم معين أو للكل.
+    الربح بيتجمع من السطور اللي ليها تكلفة بس، وعدد الناقص بيتقال بصراحة."""
+    d = _inv_amounts(inv)
+    if day is not None and not d.empty:
+        d = d[_pdt(d["التاريخ"]) == pd.Timestamp(day)]
+    if d.empty:
+        return 0, 0.0, None, 0
+    no_cost = int(d["التكلفة"].isna().sum())
+    prof = None if no_cost == len(d) else float(d["_ربح"].sum(min_count=1))
+    return int(d["رقم الفاتورة"].nunique()), float(d["_صافي"].sum()), prof, no_cost
+
