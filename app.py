@@ -76,6 +76,7 @@ div[role="radiogroup"] button,[data-testid="stPills"] button{min-height:42px!imp
 [data-testid="stVerticalBlockBorderWrapper"],[data-testid="stExpander"],[data-testid="stAlert"],[data-testid="stMetric"]{animation:fadeUp .45s ease both}
 .pagechip{display:flex;align-items:center;gap:.6rem;border-radius:14px;padding:.55rem 1rem;font-weight:800;font-size:1.2rem;color:#fff;margin:.2rem 0 .6rem;box-shadow:0 4px 14px rgba(15,40,40,.20)}
 .pagechip small{font-weight:600;font-size:.8rem;opacity:.92}
+.pagechip h2{margin:0!important;padding:0!important;border:none!important;font-size:1.2rem!important;font-weight:800!important;color:#fff!important;line-height:1.3}
 @media (prefers-reduced-motion:reduce){.hero,.hero::after,[data-testid="stVerticalBlockBorderWrapper"],[data-testid="stExpander"],[data-testid="stAlert"],[data-testid="stMetric"]{animation:none!important}}
 @media (max-width:640px){.hero{padding:1.1rem 1rem}.hero h1{font-size:1.55rem!important}}
 @media (max-width:640px){
@@ -294,7 +295,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 163 - رسائل خطأ بلغة بسيطة، وتنقل لقارئ الشاشة، وبداية أوضح للوحة اليوم"
+_VB_TXT = "✨ نسخة 164 - ترتيب العناوين لقارئ الشاشة، ولوحة يوم فاضية أخف"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -819,7 +820,7 @@ def page_chip(icon, name, desc, color1, color2):
     """شريط عنوان ملوّن متدرّج فوق كل صفحة - الهوية البصرية للقسم."""
     st.markdown(
         f"<div class='pagechip' style='background:linear-gradient(135deg,{color1},{color2})'>"
-        f"<span style='font-size:1.5rem'>{icon}</span><span>{name}<br><small>{desc}</small></span></div>",
+        f"<span style='font-size:1.5rem'>{icon}</span><h2>{name}<br><small>{desc}</small></h2></div>",
         unsafe_allow_html=True)
 
 def map_excel_ui(df, fields, keyp, pre=None):
@@ -1055,6 +1056,10 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("164", "ترتيب العناوين لقارئ الشاشة، ولوحة يوم فاضية أخف", [
+        "♿ عناوين الصفحات بقت مرتبة صح لقارئ الشاشة: عنوان رئيسي للتطبيق، واسم القسم عنوان تاني، والعناوين الفرعية تحته من غير قفز في المستويات.",
+        "🏠 لوحة اليوم الفاضية بقت أخف: عدادات ملفك بتظهر بس بعد ما ترفع بياناتك أو تجرّب الديمو، وزرار التجربة المكرر اتشال لأن زرار البداية فوق بيغطيه.",
+    ]),
     ("163", "رسائل خطأ بلغة بسيطة، وتنقل لقارئ الشاشة، وبداية أوضح للوحة اليوم", [
         "🛠️ الأخطاء بقت بلغة بسيطة وفيها اقتراح إعادة محاولة، والتفاصيل الفنية في صندوق مقفول.",
         "♿ القسم الحالي معلّم لقارئ الشاشة (aria-current)، والشريط العلوي معلّم كتنقل، والمحتوى كمحتوى رئيسي.",
@@ -1555,16 +1560,16 @@ if _page == "home":
         _lc1, _lc2 = st.columns(2)
         _lc1.button("📁 ارفع بياناتي", key="lead_upload", type="primary", use_container_width=True, on_click=_go, args=("data",))
         _lc2.button("🧪 جرّب ببيانات تجريبية", key="lead_demo", use_container_width=True, on_click=_load_demo)
-    _ms = st.session_state.get("mydata_stock")
-    _mo = st.session_state.get("mydata_offers")
-    _c1, _c2, _c3 = st.columns(3)
-    _c1.metric("ملف بياناتي", "تجريبي 🧪" if st.session_state.get("demo_mode") else ("مرفوع ✅" if st.session_state.get("mydata_loaded") else "لسه"))
-    _c2.metric("أصناف المخزون", f"{len(_ms):,}" if _ms is not None and len(_ms) else "—")
-    _c3.metric("سجل الأسعار", "فيه ✅" if st.session_state.get("mydata_history") is not None and len(st.session_state["mydata_history"]) else "—")
-    _c1.button("📁 افتح بياناتي", key="kpi_data", use_container_width=True, on_click=_go, args=("data",))
-    _c2.button("📦 افتح المخزون", key="kpi_stock", use_container_width=True, on_click=_go, args=("stock",))
-    _c3.button("📜 افتح سجل الأسعار", key="kpi_hist", use_container_width=True, on_click=_go, args=("tools",))
-    st.caption("استخدم الأقسام الخمسة فوق للتنقل — كل حاجة مربوطة بملف بياناتي.")
+    if st.session_state.get("mydata_loaded") or st.session_state.get("demo_mode"):
+        _ms = st.session_state.get("mydata_stock")
+        _c1, _c2, _c3 = st.columns(3)
+        _c1.metric("ملف بياناتي", "تجريبي 🧪" if st.session_state.get("demo_mode") else ("مرفوع ✅" if st.session_state.get("mydata_loaded") else "لسه"))
+        _c2.metric("أصناف المخزون", f"{len(_ms):,}" if _ms is not None and len(_ms) else "—")
+        _c3.metric("سجل الأسعار", "فيه ✅" if st.session_state.get("mydata_history") is not None and len(st.session_state["mydata_history"]) else "—")
+        _c1.button("📁 افتح بياناتي", key="kpi_data", use_container_width=True, on_click=_go, args=("data",))
+        _c2.button("📦 افتح المخزون", key="kpi_stock", use_container_width=True, on_click=_go, args=("stock",))
+        _c3.button("📜 افتح سجل الأسعار", key="kpi_hist", use_container_width=True, on_click=_go, args=("tools",))
+        st.caption("استخدم الأقسام الخمسة فوق للتنقل — كل حاجة مربوطة بملف بياناتي.")
     _BIZ = {
         "صيدلية": ("ابدأ بالمخزون والصلاحيات، وبعدها قارن عروض الموردين وطابق الفاتورة.", [("📦 المخزون", "stock"), ("💰 العروض", "offers"), ("🧾 الفاتورة", "invoice")]),
         "موزع": ("ابدأ بسجل الأسعار وذاكرة المورد، وقارن عروض الشركات، واستخدم الاستلام السريع للبضاعة الواردة.", [("📜 سجل الأسعار", "tools"), ("💰 العروض", "offers"), ("⚡ استلام سريع", "receive")]),
@@ -1583,9 +1588,6 @@ if _page == "home":
     for _bc_, (_bl, _bp) in zip(_bcs, _BIZ[_pick][1]):
         _bc_.button(_bl, key="biz_go_" + _bp, use_container_width=True, on_click=_go, args=(_bp,))
     st.caption("دليل بداية فقط: نفس الأدوات متاحة للكل، ومفيش شاشات منفصلة لكل نشاط لسه.")
-    if not st.session_state.get("mydata_loaded"):
-        st.button("🧪 جرّب الأداة دلوقتي ببيانات تجريبية (أسماء وهمية — مش بياناتك)", key="demo_load_home", use_container_width=True, type="primary", on_click=_load_demo)
-        st.caption("بيملا الشاشات كلها ببيانات معلَّمة إنها تجريبية عشان تشوف الأداة شغالة — وتمسحها بزرار واحد من صفحة بياناتي.")
     morning_dashboard()
     if st.session_state.get("mydata_loaded"):
         with st.expander("🗓️ ملخص الأسبوع (نص جاهز تنسخه)"):
@@ -3999,28 +4001,28 @@ if _page == "accounts":
         _ins = admin_insights(_ast)
         st.caption("🔒 " + _ins["privacy"])
         if not _ins["insufficient"]:
-            st.markdown("##### 📋 ملخص النهارده")
+            st.markdown("### 📋 ملخص النهارده")
             st.code(admin_briefing(_ins), language=None)
             _m1, _m2, _m3 = st.columns(3)
             _m1.metric("شغال من الإجمالي", f"{_ins['active']} / {_ins['total']}")
             _m2.metric("مدفوع من الإجمالي", f"{_ins['paid']} / {_ins['total']}")
             _m3.metric("جديد 7 أيام", admin_k(_ins["new7"]))
-            st.markdown("##### ⚠️ تنبيهات")
+            st.markdown("### ⚠️ تنبيهات")
             for _s, _t, _a in _ins["alerts"] or [("-", "مفيش تنبيهات دلوقتي.", "")]:
                 st.markdown(f"- **{_s}**: {_t}. {_a}")
-            st.markdown("##### 📈 تسجيلات آخر 4 أسابيع")
+            st.markdown("### 📈 تسجيلات آخر 4 أسابيع")
             st.bar_chart(pd.DataFrame({"تسجيلات": _ins["weekly_signups"]}, index=["قبل 4 أسابيع", "قبل 3", "قبل 2", "الأسبوع ده"]))
             st.caption(_ins["forecast_label"])
-        st.markdown("##### 🎯 قرار الصبح")
+        st.markdown("### 🎯 قرار الصبح")
         _db = admin_decision_brief(_ast)
         st.success("**الإجراء:** " + _db["action"])
         st.markdown("- دليل 1: " + _db["evidence"][0] + "\n- دليل 2: " + _db["evidence"][1] + "\n- المكسب: " + _db["upside"] + "\n- المخاطرة: " + _db["risk"] + "\n- الفحص الجاي: " + _db["next_check"])
         st.caption(_db["label"])
-        st.markdown("##### 🪜 قمع التفعيل (من المتقاس بس)")
+        st.markdown("### 🪜 قمع التفعيل (من المتقاس بس)")
         _fn = admin_funnel(_ast)
         st.dataframe(pd.DataFrame(_fn["rows"]), use_container_width=True, hide_index=True)
         st.caption("مش متقاس: " + "، ".join(_fn["not_measured"]) + ". " + _fn["caveat"])
-        st.markdown("##### 💰 صندوق التسعير (افتراضي، جنيه مصري فقط)")
+        st.markdown("### 💰 صندوق التسعير (افتراضي، جنيه مصري فقط)")
         _pc1, _pc2, _pc3, _pc4 = st.columns(4)
         _pp = _pc1.number_input("سعر الباقة الشهري (ج.م)", min_value=0.0, value=500.0, step=50.0, key="px_price")
         _pb = _pc2.number_input("عدد الحسابات المفترض", min_value=0, value=10, step=1, key="px_base")
@@ -4031,20 +4033,20 @@ if _page == "accounts":
             st.warning("المدخلات مش صالحة (السعر لازم أكبر من صفر).")
         else:
             st.info(f"افتراضي: {_px['payers']} دافع × {_pp:g} ج.م = {_px['monthly_revenue']:g} ج.م شهريًا، الصافي {_px['net']:g} ج.م، نقطة التعادل {_px['break_even_payers']} دافع. {_px['note']}")
-        st.markdown("##### 🩺 صحة الحسابات (شرائح مجمّعة، تقدير)")
+        st.markdown("### 🩺 صحة الحسابات (شرائح مجمّعة، تقدير)")
         st.dataframe(pd.DataFrame(admin_health_summary(_ast)), use_container_width=True, hide_index=True)
-        st.markdown("##### 🗓️ خطة الأسبوع")
+        st.markdown("### 🗓️ خطة الأسبوع")
         st.dataframe(pd.DataFrame(admin_week_plan(_ast)), use_container_width=True, hide_index=True)
-        st.markdown("##### 🔎 شذوذ")
+        st.markdown("### 🔎 شذوذ")
         for _an in admin_anomalies(_ast):
             st.markdown("- " + _an)
         st.download_button("⬇️ نزّل الملخص والخطة (نص مجمّع)", admin_export_text(_ast).encode("utf-8"), file_name="ملخص_الأدمن.txt", mime="text/plain", key="admin_dl")
         if not _ins["insufficient"]:
-            st.markdown("##### ✉️ مسودات عامة (مراجعة وإرسال منك)")
+            st.markdown("### ✉️ مسودات عامة (مراجعة وإرسال منك)")
             for _k2, _v in _ins["drafts"].items():
                 with st.expander(_k2):
                     st.code(_v, language=None)
-        st.markdown("##### 💬 اسأل المساعد (أرقام مجمّعة بس)")
+        st.markdown("### 💬 اسأل المساعد (أرقام مجمّعة بس)")
         _aq = st.text_input("اكتب سؤالك (ملخص، تنبيهات، نمو، باقات، خمول، خطة، شذوذ، صحة، مسودات، أفكار)", key="admin_ai_q")
         _ai_on = st.toggle("🧠 تحليل بالذكاء الاصطناعي (بيبعت أرقام مجمّعة بس)", key="admin_ai_on")
         if _aq:
@@ -4112,4 +4114,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 163 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 164 · Streamlit {st.__version__}")
