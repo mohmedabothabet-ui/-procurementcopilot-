@@ -292,6 +292,16 @@ _FTIPS = {
  "إجمالي التكاليف الشهرية الثابتة (ج.م)": "مرتبات وإيجار ونفقات ثابتة في الشهر كله — بتوزع نصيب منها على الرحلة (تقدير).",
  "عدد الرحلات في الشهر": "عدد رحلاتك التقريبي في الشهر — التكاليف الثابتة بتتوزع عليه.",
  "مبيعات الشهر المتوقعة (ج.م)": "إجمالي مبيعاتك في الشهر — التكاليف الثابتة بتوزع بنسبة قيمة الرحلة منها.",
+    "نوع وسيلة النقل": "اختار نوع العربية عشان نقدّر تكاليفها من صيانة وكاوتش واستهلاك قيمة لو مفيش تكلفة كيلو مسجلة.",
+    "نوع العربية (للتقدير)": "نوع وسيلة النقل لما ميكونش فيه عربية مسجلة — بنقدّر منه الصيانة والكاوتش والاستهلاك. كل التقديرات معلّمة وتقدر تعدلها.",
+    "طريقة الحساب": "الوضع السهل يسأل 4 أسئلة بس والباقي بقيم مقترحة تقدر تعدلها. المتقدم يفتح كل تفاصيل التكاليف.",
+    "سعر لتر البنزين النهارده (ج.م)": "اكتب سعر اللتر الحقيقي من محطة البنزين — مفيش مصدر مجاني موثوق بيتجدد، فمش بنقترحه.",
+    "يومية السائق (ج.م)": "يومية أو أجر السائق في الرحلة دي، لو فيه سائق غيرك.",
+    "نسبة الفاقد والمرتجعات المتوقعة (%)": "نسبة تقديرية من قيمة البضاعة للتالف والمرتجعات — المعتاد 1 إلى 3% والقيمة المبدئية 1% تقدير.",
+    "أجل التحصيل (أيام)": "عدد الأيام اللي فلوس البيع بتوصلك بعدها. التأخير ليه تكلفة رأس مال.",
+    "تكلفة رأس المال الشهرية (%) - تقدير": "تكلفة الفلوس اللي بتصرفها وتستنى ترجعها (فايدة أو فرصة) — المبدئي 2% شهري تقدير، عدله على واقعك.",
+    "استهلاك العربية (كم/لتر)": "كم كيلو بتمشيه العربية باللتر الواحد. لو سيبته صفر بنستخدم تقدير نوع العربية.",
+    "سعر اللتر (ج.م)": "اكتب سعر اللتر الحقيقي من محطة البنزين — مفيش مصدر مجاني موثوق بيتجدد، فمش بنقترحه.",
  "المكسب المطلوب من الرحلة (ج.م)": "أقل مكسب تقبله من الرحلة. سعر التعادل بيضيفه على التكاليف.",
  "تكلفة العربية (مبلغ ثابت، ج.م)": "تكلفة عربية الرحلة كمبلغ ثابت لو مش مسجلها في وسائل النقل فوق.",
  "طريقة التوزيع": "إزاي يتوزع نصيب التكاليف الثابتة على الرحلة: على عدد الرحلات في الشهر، أو على نسبة قيمة الرحلة من مبيعات الشهر. الاتنين تقدير.",
@@ -307,10 +317,11 @@ try:
     _cmp.html("<script>(function(){try{var P=window.parent,D=P.document,T=" + _json.dumps(_TIPS, ensure_ascii=False) + ",F=" + _json.dumps(_FTIPS, ensure_ascii=False) + ";P.__pharmaTips=T;P.__pharmaFieldTips=F;"
       "if(!P.__pharmaTipInit2){P.__pharmaTipInit2=1;var b=D.getElementById('ph-tip');if(!b){b=D.createElement('div');b.id='ph-tip';D.body.appendChild(b)}b.style.cssText='position:fixed;z-index:99999;max-width:300px;background:#0f3d3e;color:#fff;padding:8px 10px;border-radius:8px;font:13px Cairo,sans-serif;line-height:1.6;direction:rtl;display:none;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.3)';"
       "function nz(t){return (t||'').replace(/[^\\u0600-\\u06FFA-Za-z0-9 ]/g,'').trim()}"
+      "function nmap(M){var R={},k;for(k in M){R[nz(k)]=M[k]}return R}var TN=nmap(T),FN=nmap(F);"\
       "function mt(t,M){if(M[t])return M[t];for(var k in M){if(t===k||(t.length>3&&t.indexOf(k)===0))return M[k]}return null}"
-      "function find(el){if(!el||!el.closest)return null;var n=el.closest('button,[role=tab],[role=button]');if(n){var m=mt(nz(n.innerText),P.__pharmaTips);if(m)return m}"
+      "function find(el){if(!el||!el.closest)return null;var n=el.closest('button,[role=tab],[role=button]');if(n){var m=mt(nz(n.innerText),TN);if(m)return m}"
       "var c=el.closest('[data-testid=stTextInput],[data-testid=stNumberInput],[data-testid=stSelectbox],[data-testid=stTextArea],[data-testid=stFileUploader],[data-testid=stDateInput],[data-testid=stSlider],[data-testid=stRadio],[data-testid=stMultiSelect],[data-testid=stCheckbox],[data-testid=stTimeInput]');"
-      "if(c){var l=c.querySelector('label');var m2=mt(nz(l?l.innerText:c.innerText),P.__pharmaFieldTips);if(m2)return m2}return null}"
+      "if(c){var l=c.querySelector('label');var m2=mt(nz(l?l.innerText:c.innerText),FN);if(m2)return m2}return null}"
       "function show(e,x,y){var m=find(e.target);if(!m){b.style.display='none';return}b.textContent=m;b.style.display='block';var w=b.offsetWidth;b.style.left=Math.max(8,Math.min(P.innerWidth-w-8,x-w/2))+'px';b.style.top=Math.min(P.innerHeight-b.offsetHeight-8,y+18)+'px'}"
       "D.addEventListener('mouseover',function(e){show(e,e.clientX,e.clientY)});D.addEventListener('mouseout',function(){b.style.display='none'});"
       "var tm;D.addEventListener('touchstart',function(e){var t=e.touches[0],tg=e.target;tm=setTimeout(function(){show({target:tg},t.clientX,t.clientY);setTimeout(function(){b.style.display='none'},5000)},500)},{passive:true});"
@@ -423,7 +434,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 168 - حاسبة الرحلة من و إلى وسجل الرحلات"
+_VB_TXT = "✨ نسخة 169 - تكلفة التوزيع الكاملة ووضع الأسئلة السهلة"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -1188,6 +1199,14 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("169", "تكلفة التوزيع الكاملة ووضع الأسئلة السهلة", [
+        "تكلفة العربية الكاملة: بنزين وصيانة وكاوتش وزيت واستهلاك قيمة، كل بند (تقدير) تعدله مرة واحدة",
+        "فاقد ومرتجعات وتكلفة أجل التحصيل جوه حساب الرحلة",
+        "وضع الأسئلة السهلة: 4 أسئلة بكلام عادي والباقي يتملى من افتراضاتك ورحلاتك",
+        "زر تحقق من المسافة بالإنترنت (اختياري): أسماء مدن بس والمصدر OpenStreetMap/OSRM",
+        "التطبيق بيتعلم متوسطاتك الحقيقية من رحلاتك المحفوظة ويقترحها",
+        "إصلاح فقاعة الشرح للحقول اللي في اسمها أقواس",
+    ]),
     ("168", "حاسبة الرحلة من و إلى وسجل الرحلات", [
         "🧮 حاسبة الرحلة في صفحة التوزيع: من و إلى من قائمة مدن مصر، والمسافة بتتملى تقريبية (تقدير) وتقدر تعدلها.",
         "💵 بتحسب صافي مكسب أو خسارة الرحلة بعد البضاعة والمندوب والعربية والبنزين ومصاريف الطريق ونصيب التكاليف الثابتة (المرتبات والإيجار، بطريقتين للتوزيع — تقدير).",
@@ -4154,16 +4173,17 @@ if _page == "dist":
     _vh = get_vehicles(_set)
     for _i, _v in enumerate(_vh):
         _vc1, _vc2 = st.columns([4, 1])
-        _vc1.markdown(f"**{_v['name']}** — {_v['cost_km']:g} ج.م/كم")
+        _vc1.markdown(f"**{_v['name']}** ({_v.get('vtype', 'عربية')}) — {_v['cost_km']:g} ج.م/كم")
         if _vc2.button("🗑️", key=f"veh_del_{_i}"):
             st.session_state["mydata_settings"] = save_vehicles(_set, [x for j, x in enumerate(_vh) if j != _i]); st.rerun()
     with st.form("veh_add"):
-        _va1, _va2 = st.columns(2)
+        _va1, _va2, _va3 = st.columns(3)
         _vn = _va1.text_input("اسم وسيلة النقل", placeholder="مثال: عربية ربع نقل")
-        _vk = _va2.number_input("تكلفة الكيلو (ج.م)", min_value=0.0, max_value=1000.0, value=5.0, step=0.5, key="veh_km_in")
+        _vt = _va2.selectbox("نوع وسيلة النقل", list(VEHICLE_COST_PROFILES), index=1, key="veh_type_in")
+        _vk = _va3.number_input("تكلفة الكيلو (ج.م)", min_value=0.0, max_value=1000.0, value=5.0, step=0.5, key="veh_km_in")
         if st.form_submit_button("➕ أضف وسيلة نقل", use_container_width=True):
             if _vn.strip():
-                st.session_state["mydata_settings"] = save_vehicles(_set, _vh + [{"name": _vn.strip(), "cost_km": _vk}])
+                st.session_state["mydata_settings"] = save_vehicles(_set, _vh + [{"name": _vn.strip(), "cost_km": _vk, "vtype": _vt}])
                 st.rerun()
             else:
                 st.warning("اكتب اسم وسيلة النقل الأول.")
@@ -4188,54 +4208,100 @@ if _page == "dist":
             else:
                 st.warning("اكتب اسم المكان الأول.")
     st.subheader("🧮 حاسبة الرحلة (من و إلى)")
-    st.caption("احسب مكسب أو خسارة الرحلة قبل ما تتحرك. المسافة بتتملى تقريبية (تقدير) من جدول المدن وتقدر تعدلها، وأي رقم مش متسجل عندك بتكتبه بنفسك — التطبيق مش بيخمّن.")
+    st.caption("احسب مكسب أو خسارة الرحلة قبل ما تتحرك بالتكلفة الكاملة: بنزين وصيانة وكاوتش وزيت واستهلاك عربية وسائق ومندوب وطريق وفاقد ومرتجعات وأجل تحصيل. كل رقم مش من ملفك معلّم (تقدير) وتقدر تعدله — التطبيق مش بيخمّن.")
     _cities = city_list()
     _tc1, _tc2 = st.columns(2)
     _tfrom = _tc1.selectbox("من", _cities, index=_cities.index("منيا القمح") if "منيا القمح" in _cities else 0, key="trip_from")
     _tto = _tc2.selectbox("إلى", _cities, index=min(1, len(_cities)-1), key="trip_to")
     _dkm = city_distance(_tfrom, _tto)
+    _osrm_msg = st.session_state.pop("trip_osrm_msg", None)
+    if _osrm_msg:
+        st.caption(_osrm_msg)
+    if st.button("🛰️ تحقق من المسافة بالإنترنت (OSRM، اختياري)", key="trip_osrm"):
+        with st.spinner("بنسأل خادم الخرائط (أسماء المدن بس)..."):
+            _okm, _omsg = osrm_distance_km(_tfrom, _tto)
+        if _okm is not None:
+            st.session_state[f"trip_km_{_tfrom}_{_tto}"] = float(_okm)
+            st.session_state["trip_osrm_msg"] = f"مسافة الطريق حسب OSRM/OpenStreetMap: {_okm:g} كم (تقدير) — اتملت تحت وتقدر تعدلها. © OpenStreetMap contributors, ODbL"
+        else:
+            st.session_state["trip_osrm_msg"] = "تعذر التحقق: " + _omsg
+        st.rerun()
     _tkm = st.number_input("المسافة كم (تقدير - عدلها على الواقع)", min_value=0.0, max_value=3000.0,
                            value=float(_dkm if _dkm is not None else 0.0), step=5.0, key=f"trip_km_{_tfrom}_{_tto}")
+    _tmode = st.radio("طريقة الحساب", ["🎯 الوضع السهل (4 أسئلة بس)", "🔧 الوضع المتقدم (كل التفاصيل)"], key="trip_mode", horizontal=True)
+    _easy = _tmode.startswith("🎯")
+    _vhs = get_vehicles(_set)
+    _la = learned_averages(st.session_state.get("mydata_trips"))
+    if _la:
+        _latxt = f"من {_la['عدد الرحلات']} رحلة محفوظة: "
+        if _la.get("متوسط تكلفة الكيلو"):
+            _latxt += f"متوسط تكلفة الكيلو {_la['متوسط تكلفة الكيلو']} ج — "
+        if _la.get("متوسط الهامش %") is not None:
+            _latxt += f"متوسط الهامش {_la['متوسط الهامش %']}%"
+        st.caption(_latxt + " — بنقترحها في الحساب، والقرار النهائي ليك.")
     _tg1, _tg2 = st.columns(2)
     _tg_cost = _tg1.number_input("قيمة البضاعة (تكلفة الشراء، ج.م)", min_value=0.0, value=0.0, step=100.0, key="trip_goods")
     _tg_rev = _tg2.number_input("قيمة البيع المتوقعة (ج.م)", min_value=0.0, value=0.0, step=100.0, key="trip_rev")
-    _tc3, _tc4 = st.columns(2)
-    _trep = _tc3.number_input("تكلفة المندوب (يومية أو عمولة، ج.م)", min_value=0.0, value=0.0, step=10.0, key="trip_rep")
-    _troad = _tc4.number_input("مصاريف الطريق (تحميل وتفريغ ورسوم، ج.م)", min_value=0.0, value=0.0, step=10.0, key="trip_road")
-    _vhs = get_vehicles(_set)
-    _vh_names = ["مبلغ ثابت / بدون عربية"] + [v["name"] for v in _vhs]
+    _vh_names = ["تقدير بالنوع / بدون عربية مسجلة"] + [v["name"] for v in _vhs]
     _tvh = st.selectbox("وسيلة النقل للرحلة", _vh_names, key="trip_veh")
-    _tveh = 0.0
-    if _tvh != _vh_names[0]:
-        _vsel = next((v for v in _vhs if v["name"] == _tvh), None)
-        _tveh = round(_tkm * float(_vsel["cost_km"]), 2) if _vsel else 0.0
-        st.caption(f"تكلفة العربية محسوبة من إعداداتك: {_tkm:g} كم × {_vsel['cost_km']:g} ج.م = {_tveh:,.2f} ج.م (تقدير من تكلفة الكيلو بتاعتك).")
+    _vsel = next((v for v in _vhs if v["name"] == _tvh), None)
+    _use_registered = _vsel is not None
+    _vt_sel = (_vsel or {}).get("vtype") if _use_registered else None
+    if not _use_registered:
+        _vt_sel = st.selectbox("نوع العربية (للتقدير)", list(VEHICLE_COST_PROFILES), index=1, key="trip_vtype")
+    if _use_registered:
+        st.caption(f"تكلفة العربية من إعداداتك: {_vsel['cost_km']:g} ج.م/كم شاملة بنزين وصيانة واستهلاك — البنزين التفصيلي تحت بيتجاهل عشان ميتحسبش مرتين.")
+    if _easy:
+        st.caption("أسئلة سهلة: اكتب سعر البنزين بس، والباقي ليه قيم مقترحة (تقدير) لو سيبتها زي ما هي: مندوب 100 ج، طريق 50 ج، فاقد 1%.")
+        _tkpl = 0.0
+        _tlp = st.number_input("سعر لتر البنزين النهارده (ج.م)", min_value=0.0, value=0.0, step=0.25, key="trip_lp_easy")
+        _trep = 100.0
+        _troad = 50.0
+        _tdrv = 0.0
+        _tloss = 1.0
+        _tcd = 0.0
+        _tcpm = DEFAULT_CAPITAL_PCT_M
+        _tfix = 0.0
     else:
-        _tveh = st.number_input("تكلفة العربية (مبلغ ثابت، ج.م)", min_value=0.0, value=0.0, step=10.0, key="trip_veh_fixed")
-    with st.expander("⛽ البنزين (اختياري - لو مش متضمن في تكلفة الكيلو)"):
-        _tf1, _tf2 = st.columns(2)
-        _tkpl = _tf1.number_input("استهلاك العربية (كم/لتر)", min_value=0.0, value=0.0, step=0.5, key="trip_kpl")
-        _tlp = _tf2.number_input("سعر اللتر (ج.م)", min_value=0.0, value=0.0, step=0.25, key="trip_lp")
-        _tfuel = fuel_cost(_tkm, _tkpl, _tlp) if (_tkpl and _tlp) else 0.0
-        if _tfuel:
-            st.caption(f"البنزين المحسوب: {_tfuel:,.2f} ج.م")
-        else:
-            _tfuel = 0.0
-            st.caption("سيبهم بصفر لو تكلفة الكيلو بتاعتك شاملة البنزين.")
-    with st.expander("🏠 نصيب الرحلة من التكاليف الثابتة (مرتبات وإيجار ونفقات - تقدير)"):
-        _tmf = st.number_input("إجمالي التكاليف الشهرية الثابتة (ج.م)", min_value=0.0, value=0.0, step=500.0, key="trip_mf")
-        _tway = st.radio("طريقة التوزيع", ["على عدد الرحلات في الشهر", "على نسبة الرحلة من مبيعات الشهر"], key="trip_way")
-        if _tway.startswith("على عدد"):
-            _ttpm = st.number_input("عدد الرحلات في الشهر", min_value=0.0, value=0.0, step=1.0, key="trip_tpm")
-            _tfix = fixed_share(_tmf, trips_per_month=_ttpm) or 0.0
-        else:
-            _tms = st.number_input("مبيعات الشهر المتوقعة (ج.م)", min_value=0.0, value=0.0, step=1000.0, key="trip_ms")
-            _tfix = fixed_share(_tmf, month_sales=_tms, trip_revenue=_tg_rev) or 0.0
-        if _tfix:
-            st.caption(f"نصيب الرحلة: {_tfix:,.2f} ج.م (تقدير)")
+        _tc3, _tc4 = st.columns(2)
+        _trep = _tc3.number_input("تكلفة المندوب (يومية أو عمولة، ج.م)", min_value=0.0, value=0.0, step=10.0, key="trip_rep")
+        _troad = _tc4.number_input("مصاريف الطريق (تحميل وتفريغ ورسوم، ج.م)", min_value=0.0, value=0.0, step=10.0, key="trip_road")
+        _tc5, _tc6 = st.columns(2)
+        _tdrv = _tc5.number_input("يومية السائق (ج.م)", min_value=0.0, value=0.0, step=10.0, key="trip_driver")
+        _tloss = _tc6.number_input("نسبة الفاقد والمرتجعات المتوقعة (%)", min_value=0.0, max_value=50.0, value=1.0, step=0.5, key="trip_loss")
+        _tveh_fixed = 0.0
+        with st.expander("⛽ البنزين (سعر اللتر بتكتبه إنت - مش بنقترحه)"):
+            _tf1, _tf2 = st.columns(2)
+            _tkpl = _tf1.number_input("استهلاك العربية (كم/لتر)", min_value=0.0, value=0.0, step=0.5, key="trip_kpl")
+            _tlp = _tf2.number_input("سعر اللتر (ج.م)", min_value=0.0, value=0.0, step=0.25, key="trip_lp")
+            if not _tkpl and _vt_sel:
+                st.caption(f"سيب الاستهلاك صفر وهنستخدم تقدير نوع العربية ({_vt_sel}).")
+        with st.expander("🕒 الفاقد والمرتجعات وأجل التحصيل"):
+            _tc7, _tc8 = st.columns(2)
+            _tcd = _tc7.number_input("أجل التحصيل (أيام)", min_value=0.0, max_value=365.0, value=0.0, step=15.0, key="trip_collect_days")
+            _tcpm = _tc8.number_input("تكلفة رأس المال الشهرية (%) - تقدير", min_value=0.0, max_value=20.0, value=float(DEFAULT_CAPITAL_PCT_M), step=0.5, key="trip_capital_pct")
+            st.caption("الفاقد نسبة من قيمة البضاعة (تقدير 1-3%). أجل التحصيل بتتكلفته من تكلفة رأس المال الشهرية.")
+        with st.expander("🏠 نصيب الرحلة من التكاليف الثابتة (مرتبات وإيجار ونفقات - تقدير)"):
+            _tmf = st.number_input("إجمالي التكاليف الشهرية الثابتة (ج.م)", min_value=0.0, value=0.0, step=500.0, key="trip_mf")
+            _tway = st.radio("طريقة التوزيع", ["على عدد الرحلات في الشهر", "على نسبة الرحلة من مبيعات الشهر"], key="trip_way")
+            if _tway.startswith("على عدد"):
+                _ttpm = st.number_input("عدد الرحلات في الشهر", min_value=0.0, value=0.0, step=1.0, key="trip_tpm")
+                _tfix = fixed_share(_tmf, trips_per_month=_ttpm) or 0.0
+            else:
+                _tms = st.number_input("مبيعات الشهر المتوقعة (ج.م)", min_value=0.0, value=0.0, step=1000.0, key="trip_ms")
+                _tfix = fixed_share(_tmf, month_sales=_tms, trip_revenue=_tg_rev) or 0.0
+            if _tfix:
+                st.caption(f"نصيب الرحلة: {_tfix:,.2f} ج.م (تقدير)")
     _trp = st.number_input("المكسب المطلوب من الرحلة (ج.م)", min_value=0.0, value=0.0, step=100.0, key="trip_reqprofit")
-    _res = trip_calc(_tg_cost, _tg_rev, rep_cost=_trep, vehicle_cost=_tveh, fuel=_tfuel,
-                     road=_troad, fixed=_tfix, required_profit=_trp)
+    _res = trip_full_calc(_tkm, _tg_cost, _tg_rev,
+                          vehicle_cost_km=(float(_vsel["cost_km"]) if _use_registered else None),
+                          vtype=_vt_sel, fuel_price=_tlp, consumption=_tkpl,
+                          driver=_tdrv, rep=_trep, road=_troad, fixed=_tfix,
+                          loss_pct=_tloss, collect_days=_tcd, capital_pct_m=_tcpm, required=_trp)
+    _tfuel = sum(v for n, v, src in _res["البنود"] if n == "البنزين")
+    _tveh = sum(v for n, v, src in _res["البنود"] if n in ("تكلفة العربية (مسجلة)", "صيانة", "كاوتش وزيت", "استهلاك قيمة العربية"))
+    _tloss_val = sum(v for n, v, src in _res["البنود"] if n == "فاقد ومرتجعات")
+    _tdelay_val = sum(v for n, v, src in _res["البنود"] if n == "تكلفة أجل التحصيل")
     if _tg_rev > 0 or _tg_cost > 0:
         _r1, _r2, _r3 = st.columns(3)
         _r1.metric("تكاليف الرحلة (من غير البضاعة)", f"{_res['تكاليف الرحلة']:,.2f} ج.م")
@@ -4251,17 +4317,20 @@ if _page == "dist":
                 st.warning("الرحلة رابحة بس لسه تحت المكسب المطلوب اللي حددته.")
             else:
                 st.success("الرحلة رابحة ومحققة المكسب المطلوب.")
+            st.info(profit_suggestion(_res, _trp))
+        with st.expander("🧾 تفصيل التكاليف ومصدر كل رقم"):
+            _bt = pd.DataFrame(_res["البنود"], columns=["البند", "القيمة (ج.م)", "المصدر"])
+            st.dataframe(_bt, use_container_width=True, hide_index=True)
         with st.expander("🔁 مقارنة الاتجاهين (نفس الأرقام بالعكس)"):
-            _res2 = trip_calc(_tg_cost, _tg_rev, rep_cost=_trep, vehicle_cost=_tveh, fuel=_tfuel,
-                              road=_troad, fixed=_tfix, required_profit=_trp)
-            st.caption(f"الاتجاه العكسي ({_tto} ← {_tfrom}) بنفس التكاليف: صافي {((_res2['صافي الربح'] or 0)):,.2f} ج.م. عدل الإدخالات لو الرجوع مختلف (بضاعة أقل أو فاضي).")
+            st.caption(f"الاتجاه العكسي ({_tto} ← {_tfrom}) بنفس التكاليف: صافي {((_res['صافي الربح'] or 0)):,.2f} ج.م. عدل الإدخالات لو الرجوع مختلف (بضاعة أقل أو فاضي).")
         if st.button("💾 احفظ الرحلة في السجل", use_container_width=True, key="trip_save"):
             import datetime as _dttrip
             _tno = next_trip_no(st.session_state.get("mydata_trips"))
             _rec = {"رقم الرحلة": _tno, "التاريخ": _dttrip.date.today().isoformat(), "من": _tfrom, "إلى": _tto,
                     "المسافة كم": _tkm, "قيمة البضاعة": _tg_cost, "قيمة البيع المتوقعة": _tg_rev,
-                    "تكلفة المندوب": _trep, "تكلفة العربية": _tveh, "البنزين": _tfuel,
+                    "تكلفة المندوب": _trep, "يومية السائق": _tdrv, "تكلفة العربية": _tveh, "البنزين": _tfuel,
                     "مصاريف الطريق": _troad, "نصيب التكاليف الثابتة": _tfix,
+                    "الفاقد والمرتجعات": _tloss_val, "تكلفة أجل التحصيل": _tdelay_val,
                     "إجمالي التكاليف": _res["التكلفة الكلية"], "صافي الربح": _res["صافي الربح"],
                     "الهامش %": _res["الهامش %"], "ملاحظة": ""}
             _newt, _terrs = add_trip(st.session_state.get("mydata_trips"), _rec)
@@ -4513,4 +4582,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 168 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 169 · Streamlit {st.__version__}")
