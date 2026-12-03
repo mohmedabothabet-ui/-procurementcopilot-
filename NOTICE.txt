@@ -4,3 +4,4 @@ License: Creative Commons Attribution 4.0 International (CC BY 4.0)
 Only the English and Arabic name columns are bundled; prices and other fields are not used.
 
 Redeploy trigger for v167 (2026-12-03)
+
