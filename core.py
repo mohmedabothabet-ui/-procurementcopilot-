@@ -1452,7 +1452,7 @@ def read_excel_smart(f, fields):
 
 # ---------------- unified user data file (بياناتي.xlsx) ----------------
 
-MYDATA_SHEETS = {"links": "روابط", "history": "سجل الأسعار", "suppliers": "الموردين", "settings": "إعدادات", "discounts": "خصومات الأصناف", "public": "أسعار الجمهور", "public_src": "مصدر الأسعار", "item_disc": "أساسي الأصناف", "reference": "أسعار فارما أوفرسيز", "stock": "المخزون", "batches": "التشغيلات", "returns": "مرتجعات ونواقص", "cofix": "تصحيحات الشركات", "approved": "تغييرات معتمدة", "orders": "طلباتي", "announcements": "إعلانات رسمية", "controlled": "سجل مواد مخدرة", "recv": "سجل الاستلام", "ibarc": "باركود داخلي", "reasons": "أسباب القرارات", "offer_log": "سجل العروض", "counts": "فروقات الجرد", "chain": "سلسلة الطلب", "audit": "سجل التدقيق", "holds": "حجز التشغيلات", "salesh": "تاريخ المبيعات"}
+MYDATA_SHEETS = {"links": "روابط", "history": "سجل الأسعار", "suppliers": "الموردين", "settings": "إعدادات", "discounts": "خصومات الأصناف", "public": "أسعار الجمهور", "public_src": "مصدر الأسعار", "item_disc": "أساسي الأصناف", "reference": "أسعار فارما أوفرسيز", "stock": "المخزون", "batches": "التشغيلات", "returns": "مرتجعات ونواقص", "cofix": "تصحيحات الشركات", "approved": "تغييرات معتمدة", "orders": "طلباتي", "announcements": "إعلانات رسمية", "controlled": "سجل مواد مخدرة", "recv": "سجل الاستلام", "ibarc": "باركود داخلي", "reasons": "أسباب القرارات", "offer_log": "سجل العروض", "counts": "فروقات الجرد", "chain": "سلسلة الطلب", "audit": "سجل التدقيق", "holds": "حجز التشغيلات", "salesh": "تاريخ المبيعات", "sales_inv": "فواتير البيع"}
 
 STOCK_SHEET_COLS = ["الصنف", "الكمية", "باركود", "الكود", "الشركة", "الموقع", "المرجح %", "اخر خصم %", "الصنف في القاموس", "إجمالي التكلفة", "إجمالي الكمية", "رصيد الكوته", "الحد الأدنى", "مبيعات الشهر"]
 
@@ -1994,7 +1994,7 @@ def load_my_data(f):
     links (offer->stock mapping), history (DataFrame or None), suppliers (DataFrame or
     None), settings (dict of str->value). Missing sheets or an unreadable file give
     empty parts; this never raises."""
-    out = {"links": {}, "history": None, "suppliers": None, "settings": {}, "discounts": None, "public": None, "public_src": None, "item_disc": None, "reference": None, "stock": None, "batches": None, "returns": None, "cofix": None, "approved": None, "orders": None, "announcements": None, "controlled": None, "recv": None, "ibarc": None, "reasons": None, "chain": None, "audit": None, "holds": None, "salesh": None}
+    out = {"links": {}, "history": None, "suppliers": None, "settings": {}, "discounts": None, "public": None, "public_src": None, "item_disc": None, "reference": None, "stock": None, "batches": None, "returns": None, "cofix": None, "approved": None, "orders": None, "announcements": None, "controlled": None, "recv": None, "ibarc": None, "reasons": None, "chain": None, "audit": None, "holds": None, "salesh": None, "sales_inv": None}
     if isinstance(f, (bytes, bytearray)):
         f = io.BytesIO(f)
     try:
@@ -2080,6 +2080,10 @@ def load_my_data(f):
             sh_ = fix_sales_hist(pd.read_excel(xl, MYDATA_SHEETS["salesh"]))
             if not sh_.empty:
                 out["salesh"] = sh_
+        if MYDATA_SHEETS["sales_inv"] in names:
+            si = fix_sales_inv(pd.read_excel(xl, MYDATA_SHEETS["sales_inv"]))
+            if not si.empty:
+                out["sales_inv"] = si
         if MYDATA_SHEETS["holds"] in names:
             hd = fix_holds(pd.read_excel(xl, MYDATA_SHEETS["holds"]))
             if not hd.empty:
@@ -2108,7 +2112,7 @@ def load_my_data(f):
     return out
 
 
-def build_my_data(links=None, history=None, suppliers=None, settings=None, discounts=None, public=None, public_src=None, item_disc=None, reference=None, stock=None, batches=None, returns=None, cofix=None, approved=None, orders=None, announcements=None, controlled=None, recv=None, ibarc=None, reasons=None, offer_log=None, counts=None, chain=None, audit=None, holds=None, salesh=None):
+def build_my_data(links=None, history=None, suppliers=None, settings=None, discounts=None, public=None, public_src=None, item_disc=None, reference=None, stock=None, batches=None, returns=None, cofix=None, approved=None, orders=None, announcements=None, controlled=None, recv=None, ibarc=None, reasons=None, offer_log=None, counts=None, chain=None, audit=None, holds=None, salesh=None, sales_inv=None):
     """Serialize the unified workbook to xlsx bytes. Empty parts become header-only
     sheets so the file always has the same five sheets."""
     links_df = links_to_df(links or {})
@@ -2156,6 +2160,7 @@ def build_my_data(links=None, history=None, suppliers=None, settings=None, disco
         fix_audit(audit).to_excel(w, sheet_name=MYDATA_SHEETS["audit"], index=False)
         fix_holds(holds).to_excel(w, sheet_name=MYDATA_SHEETS["holds"], index=False)
         fix_sales_hist(salesh).to_excel(w, sheet_name=MYDATA_SHEETS["salesh"], index=False)
+        fix_sales_inv(sales_inv).to_excel(w, sheet_name=MYDATA_SHEETS["sales_inv"], index=False)
     return b.getvalue()
 
 
@@ -4349,6 +4354,26 @@ def fix_sales_inv(df):
     d["الخصم %"] = d["الخصم %"].fillna(0).clip(0, 100)
     return d.reset_index(drop=True)
 
+def last_purchase_net(item, history):
+    """آخر صافي سعر شراء مسجل للصنف من سجل الأسعار. مفيش سجل → None (مش تخمين)."""
+    if history is None or not hasattr(history, "columns") or not str(item or "").strip():
+        return None
+    try:
+        d = history
+        if "الصنف" not in d.columns or "الصافي" not in d.columns:
+            return None
+        c = _canon_fast(item)
+        rows = d[d["الصنف"].map(lambda x: _canon_fast(x)) == c]
+        if rows.empty:
+            return None
+        if "التاريخ" in rows.columns:
+            rows = rows.sort_values("التاريخ", na_position="first", kind="stable")
+        v = pd.to_numeric(rows.iloc[-1]["الصافي"], errors="coerce")
+        return float(v) if pd.notna(v) else None
+    except Exception:
+        return None
+
+
 def next_invoice_no(inv_df):
     """أول رقم فاتورة فاضل: أكبر رقم + 1، أو 1 لو مفيش فواتير."""
     d = fix_sales_inv(inv_df)
@@ -4444,7 +4469,7 @@ def rep_discount_cap(settings):
     except (TypeError, ValueError):
         return 10.0
 
-BUILD_ID = "166"
+BUILD_ID = "167"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
