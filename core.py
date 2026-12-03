@@ -4307,7 +4307,11 @@ def save_vehicles(settings, vehicles):
             nm = str(x.get("name") or "").strip()
             ck = float(x.get("cost_km"))
             if nm and 0 <= ck <= 1000:
-                clean.append({"name": nm, "cost_km": ck})
+                rec = {"name": nm, "cost_km": ck}
+                vt = str(x.get("vtype") or "").strip()
+                if vt in VEHICLE_COST_PROFILES:
+                    rec["vtype"] = vt
+                clean.append(rec)
         except (TypeError, ValueError, AttributeError):
             pass
     out["vehicles_json"] = _j.dumps(clean or list(DEFAULT_VEHICLES), ensure_ascii=False)
@@ -4474,7 +4478,7 @@ def rep_discount_cap(settings):
     except (TypeError, ValueError):
         return 10.0
 
-BUILD_ID = "168"
+BUILD_ID = "169"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
@@ -6733,11 +6737,12 @@ def admin_agent_ask(ins, store, question, api_key, today=None, model=GROQ_MODEL,
 # ---------------- v168: حاسبة الرحلة وسجل الرحلات ----------------
 
 TRIP_COLS = ["رقم الرحلة", "التاريخ", "من", "إلى", "المسافة كم", "قيمة البضاعة",
-             "قيمة البيع المتوقعة", "تكلفة المندوب", "تكلفة العربية", "البنزين",
-             "مصاريف الطريق", "نصيب التكاليف الثابتة", "إجمالي التكاليف",
-             "صافي الربح", "الهامش %", "ملاحظة"]
+             "قيمة البيع المتوقعة", "تكلفة المندوب", "يومية السائق", "تكلفة العربية", "البنزين",
+             "مصاريف الطريق", "نصيب التكاليف الثابتة", "الفاقد والمرتجعات", "تكلفة أجل التحصيل",
+             "إجمالي التكاليف", "صافي الربح", "الهامش %", "ملاحظة"]
 TRIP_NUM = ["المسافة كم", "قيمة البضاعة", "قيمة البيع المتوقعة", "تكلفة المندوب",
-            "تكلفة العربية", "البنزين", "مصاريف الطريق", "نصيب التكاليف الثابتة",
+            "يومية السائق", "تكلفة العربية", "البنزين", "مصاريف الطريق", "نصيب التكاليف الثابتة",
+            "الفاقد والمرتجعات", "تكلفة أجل التحصيل",
             "إجمالي التكاليف", "صافي الربح", "الهامش %"]
 
 # إحداثيات تقريبية لمدن مصر (تقدير) — المسافة بتتحسب منها بمعامل طريق 1.25
@@ -6870,3 +6875,127 @@ def add_trip(trips_df, rec):
     nr = pd.DataFrame([row], columns=TRIP_COLS)
     d = nr if d.empty else pd.concat([d, nr], ignore_index=True)
     return fix_trips(d), []
+
+# ---------- v169: نموذج تكلفة التوزيع الكامل (احترافي، كل الافتراضات معلّمة تقدير) ----------
+# مصادر الافتراضات: نشرة bygarage.co لميزانية صيانة السيارة في مصر (أغسطس 2026):
+# صيانة واستهلاك عربية اقتصادية 30-55 ألف ج/سنة على 15 ألف كم = حوالي 2-3.7 ج/كم.
+# استهلاك القيمة: عربية ~900 ألف تفقد ~20% سنويا = 180 ألف/سنة على 15 ألف كم = 12 ج/كم (خذنا 8 تحفظا).
+# الموتوسيكل والنقل نسب مقدرة على نفس المنهج. كل رقم (تقدير) والمستخدم يعدله مرة واحدة على الواقع.
+VEHICLE_COST_PROFILES = {
+    "موتوسيكل":  {"maint_km": 0.8, "tires_km": 0.4, "depr_km": 2.0, "consumption": 35.0},
+    "عربية":     {"maint_km": 2.5, "tires_km": 1.0, "depr_km": 8.0, "consumption": 12.0},
+    "نقل/فان":   {"maint_km": 4.0, "tires_km": 2.0, "depr_km": 15.0, "consumption": 8.0},
+}
+DEFAULT_VEHICLE_TYPE = "عربية"
+# أجل التحصيل: تكلفة رأس المال الشهرية الافتراضية 2% (تقدير، يعدلها المستخدم). صفر = بلا تكلفة أجل.
+DEFAULT_CAPITAL_PCT_M = 2.0
+# فاقد ومرتجعات: نسبة من قيمة البضاعة. الافتراضي صفر (لا افتراض خسارة) ونقترح 1-3% كتقدير شائع.
+SUGGESTED_LOSS_PCT = (1.0, 3.0)
+
+def vehicle_profile(vtype):
+    """بروفايل تكلفة الكيلو لنوع وسيلة النقل. نوع غير معروف -> بروفايل العربية الافتراضي (تقدير)."""
+    return dict(VEHICLE_COST_PROFILES.get(str(vtype or "").strip(), VEHICLE_COST_PROFILES[DEFAULT_VEHICLE_TYPE]))
+
+def trip_full_calc(km, goods, revenue, vehicle_cost_km=None, vtype=None,
+                   fuel_price=None, consumption=None,
+                   driver=0, rep=0, road=0, fixed=0,
+                   loss_pct=0, collect_days=0, capital_pct_m=None, required=0):
+    """حساب الرحلة بالتكلفة الكاملة. كل مكوّن ليه مصدر معلّم:
+    (إدخالك) كتبه المستخدم، (تقدير) افتراض قابل للتعديل، (من رحلاتك) متوسط متعلّم.
+    أي قيمة مجهولة تتساب None ومكانهاش بيتخمّن. يرجع breakdown + النتايج الأساسية."""
+    d = num(km)
+    g = num(goods) or 0.0
+    lines = []  # (البند، القيمة، المصدر)
+    vk = num(vehicle_cost_km)
+    # البنزين: من سعر يكتبه المستخدم + استهلاك. لو فيه تكلفة كيلو مسجلة (شاملة) البنزين بيتجاهل عشان ميتحسبش مرتين
+    fu = fuel_cost(d, consumption, fuel_price) if vk is None else None
+    if fu is not None:
+        lines.append(("البنزين", fu, "إدخالك"))
+    # صيانة + كاوتش وزيت + استهلاك قيمة: تقدير من نوع العربية ما لم يكن المستخدم سجل تكلفة كيلو خاصة
+    prof = vehicle_profile(vtype)
+    if d is not None and vk is None:
+        for lbl, key in (("الصيانة", "maint_km"), ("الكاوتش والزيت", "tires_km"), ("استهلاك قيمة العربية", "depr_km")):
+            lines.append((lbl, round(d * prof[key], 2), "تقدير"))
+    elif d is not None and vk is not None:
+        lines.append(("تكلفة العربية (مسجلة)", round(d * vk, 2), "إدخالك"))
+    dr = num(driver) or 0.0; rp = num(rep) or 0.0; rd = num(road) or 0.0; fx = num(fixed) or 0.0
+    if dr: lines.append(("يومية السائق", dr, "إدخالك"))
+    if rp: lines.append(("تكلفة المندوب", rp, "إدخالك"))
+    if rd: lines.append(("مصاريف الطريق (تحميل ورسوم)", rd, "إدخالك"))
+    if fx: lines.append(("نصيب التكاليف الثابتة", fx, "تقدير"))
+    lp = num(loss_pct) or 0.0
+    loss = round(g * lp / 100.0, 2) if lp else 0.0
+    if loss: lines.append(("فاقد ومرتجعات", loss, "تقدير" ))
+    cpm = num(capital_pct_m)
+    cd = num(collect_days) or 0.0
+    rev_n = num(revenue)
+    delay = 0.0
+    if cd and rev_n:
+        if cpm is None:
+            cpm = DEFAULT_CAPITAL_PCT_M
+        delay = round(rev_n * (cpm / 100.0) / 30.0 * cd, 2)
+        lines.append(("تكلفة أجل التحصيل", delay, "تقدير"))
+    # بنود الصيانة/الكاوتش/الاستهلاك التقديرية تتحسب هنا مباشرة
+    est_cost = round(sum(v for lbl, v, _ in lines if lbl in ("الصيانة", "الكاوتش والزيت", "استهلاك قيمة العربية")), 2)
+    trip_cost = round((fu or 0.0) + (round(d*vk,2) if (d is not None and vk is not None) else est_cost) + dr + rp + rd + fx + loss + delay, 2)
+    total = round(g + trip_cost, 2)
+    rp_req = num(required) or 0.0
+    net = round(rev_n - total, 2) if rev_n else None
+    margin = round(net / rev_n * 100, 1) if (rev_n and net is not None) else None
+    return {"البنود": lines, "تكاليف الرحلة": trip_cost, "التكلفة الكلية": total,
+            "صافي الربح": net, "الهامش %": margin,
+            "سعر التعادل": round(total + rp_req, 2),
+            "حقق المطلوب": (net is not None and net >= rp_req)}
+
+def learned_averages(trips_df):
+    """متوسطات حقيقية من رحلات المستخدم المحفوظة. مفيش رحلات -> None. مفيش رقم بيتخمّن."""
+    t = fix_trips(trips_df)
+    if t is None or not hasattr(t, "empty") or t.empty:
+        return None
+    out = {"عدد الرحلات": len(t)}
+    km = _pn(t["المسافة كم"]).dropna() if "المسافة كم" in t else pd.Series(dtype=float)
+    cost = _pn(t["إجمالي التكاليف"]).dropna() if "إجمالي التكاليف" in t else pd.Series(dtype=float)
+    goods = _pn(t["قيمة البضاعة"]).dropna() if "قيمة البضاعة" in t else pd.Series(dtype=float)
+    marg = _pn(t["الهامش %"]).dropna() if "الهامش %" in t else pd.Series(dtype=float)
+    if len(km) and len(cost) and km.sum() > 0:
+        out["متوسط تكلفة الكيلو"] = float(round((cost - goods.reindex(cost.index, fill_value=0)).sum() / km.sum(), 2))
+    if len(marg):
+        out["متوسط الهامش %"] = float(round(marg.mean(), 1))
+    return out if len(out) > 1 else None
+
+def profit_suggestion(res, required=0):
+    """اقتراح نصي: إيه اللي يخلي الرحلة تحقق المطلوب. مبني على أرقام الحساب نفسه فقط."""
+    if not res or res.get("صافي الربح") is None:
+        return "سجّل قيمة البيع المتوقعة الأول عشان أقدر أقترح."
+    req = num(required) or 0.0
+    if res["حقق المطلوب"]:
+        return "الرحلة محققة المطلوب. ثبّت الأسعار دي في سجل رحلاتك."
+    # البيع الناقص = سعر التعادل - البيع الحالي
+    current_rev = res["التكلفة الكلية"] + (res["صافي الربح"] or 0)
+    short = round(res["سعر التعادل"] - current_rev, 2)
+    cost_cut = round(res["تكاليف الرحلة"] - ((current_rev - req) - (res["التكلفة الكلية"] - res["تكاليف الرحلة"])), 2)
+    return (f"عشان تحقق المطلوب: إما البيع يزيد {short:,.0f} ج.م عن المتوقع، "
+            f"أو تكاليف الرحلة تنزل {max(cost_cut, 0):,.0f} ج.م، "
+            f"أو راجع بند الفاقد والبنزين لو أعلى من رحلاتك المعتادة.")
+
+def osrm_distance_km(city_a, city_b):
+    """مسافة طريق تقديرية من OSRM (خادم الديمو العام، مجاني بلا مفتاح).
+    بيتنده فقط بطلب المستخدم (زر). أسماء مدن فقط تتبعت، والمصدر بيتعرض مع النتيجة.
+    يرجع (كم، رسالة مصدر) أو (None، سبب الفشل)."""
+    a = CITY_KM.get(str(city_a or "").strip()); b = CITY_KM.get(str(city_b or "").strip())
+    if not a or not b:
+        return None, "مدينة غير معروفة في جدولنا - المسافة تتكتب يدوي"
+    try:
+        import urllib.request, json as _j
+        url = ("https://router.project-osrm.org/route/v1/driving/"
+               f"{a[1]},{a[0]};{b[1]},{b[0]}?overview=false")
+        req = urllib.request.Request(url, headers={"User-Agent": "pharmacist-assistant-eg/1.0 (distance check, user-triggered)"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            data = _j.loads(r.read().decode("utf-8"))
+        routes = data.get("routes") or []
+        if not routes:
+            return None, "OSRM ملقاش طريق بين المدينتين"
+        km = round(routes[0]["distance"] / 1000.0, 1)
+        return km, "المسافة على الطريق من OSRM / OpenStreetMap (تقدير) — © OpenStreetMap contributors, ODbL"
+    except Exception as e:
+        return None, "تعذر الاتصال بخادم الخرائط - المسافة تتكتب يدوي"
