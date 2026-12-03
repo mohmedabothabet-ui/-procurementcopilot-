@@ -4142,7 +4142,188 @@ def user_data_load(url, key, token):
         return None, e
     return r, None
 
-BUILD_ID = "164"
+
+
+# ---------------- v165: البيع والتوزيع (أنواع النشاط وسياسة التسعير وإعدادات التوزيع) ----------------
+BIZ_PROFILES = {
+    "صيدلية": {"customer": "صيدلية", "batches": True, "public_price": True,
+        "channels": ["بالمنطقة", "بالمندوب", "نقدي"],
+        "guide": "ابدأ بالمخزون والصلاحيات، وبعدها قارن عروض الموردين وطابق الفاتورة.",
+        "links": [("📦 المخزون", "stock"), ("💰 العروض", "offers"), ("🧾 الفاتورة", "invoice")]},
+    "سلسلة صيدليات": {"customer": "صيدلية", "batches": True, "public_price": True,
+        "channels": ["بالمنطقة", "بالمندوب", "نقدي", "آجل"],
+        "guide": "ابدأ بالمخزون والصلاحيات، وقارن العروض، وسجّل مبيعات كل فرع كفواتير بيع لما تتاح.",
+        "links": [("📦 المخزون", "stock"), ("💰 العروض", "offers"), ("💸 البيع", "sales")]},
+    "مخزن قطاعي صغير": {"customer": "عميل", "batches": True, "public_price": False,
+        "channels": ["بالمنطقة", "نقدي"],
+        "guide": "ابدأ بالمخزون والتشغيلات، وسجّل مبيعاتك القطاعي، وتابع سجل الأسعار.",
+        "links": [("📦 المخزون", "stock"), ("💸 البيع", "sales"), ("📜 سجل الأسعار", "tools")]},
+    "مخزن قطاعي كبير": {"customer": "عميل", "batches": True, "public_price": False,
+        "channels": ["بالمنطقة", "بالمندوب", "نقدي", "آجل"],
+        "guide": "ابدأ بالمخزون والتشغيلات، وقارن عروض الموردين، وسجّل مبيعاتك القطاعي.",
+        "links": [("📦 المخزون", "stock"), ("💰 العروض", "offers"), ("💸 البيع", "sales")]},
+    "مخزن جملة": {"customer": "عميل جملة", "batches": True, "public_price": False,
+        "channels": ["بالمنطقة", "بالمندوب", "نقدي", "آجل"],
+        "guide": "ابدأ بفواتير البيع بالجملة، وقارن عروض الشركات، وتابع رحلات التوزيع.",
+        "links": [("💸 البيع", "sales"), ("💰 العروض", "offers"), ("🚚 التوزيع", "dist")]},
+    "جملة الجملة": {"customer": "موزع جملة", "batches": True, "public_price": False,
+        "channels": ["بالمندوب", "نقدي", "آجل"],
+        "guide": "ابدأ بفواتير البيع لموزعي الجملة، وتابع رحلات التوزيع، وراقب سجل الأسعار.",
+        "links": [("💸 البيع", "sales"), ("🚚 التوزيع", "dist"), ("📜 سجل الأسعار", "tools")]},
+    "مخزن نقدي": {"customer": "عميل نقدي", "batches": True, "public_price": False,
+        "channels": ["نقدي"],
+        "guide": "شغلك نقدي: سجّل البيع النقدي، وتابع سجل الأسعار والمخزون.",
+        "links": [("💸 البيع", "sales"), ("📜 سجل الأسعار", "tools"), ("📦 المخزون", "stock")]},
+    "بضاعة في بضاعة": {"customer": "عميل", "batches": True, "public_price": False,
+        "channels": ["بالمنطقة", "بالمندوب"],
+        "guide": "ابدأ بمقارنة العروض، وسجّل مقايضات البضاعة كفواتير بيع بقيمتها، وتابع سجل الأسعار.",
+        "links": [("💰 العروض", "offers"), ("💸 البيع", "sales"), ("📜 سجل الأسعار", "tools")]},
+    "شركة توزيع": {"customer": "عميل", "batches": True, "public_price": False,
+        "channels": ["بالمنطقة", "بالمندوب", "نقدي", "آجل"],
+        "guide": "ابدأ بخطوط التوزيع وحاسبة الرحلات، وسجّل فواتير البيع، وقارن عروض الشركات.",
+        "links": [("🚚 التوزيع", "dist"), ("💸 البيع", "sales"), ("💰 العروض", "offers")]},
+    "شركة مصنعة": {"customer": "عميل", "batches": True, "public_price": False,
+        "channels": ["بالمندوب", "آجل"],
+        "guide": "ابدأ بالاستلام بالتشغيلة والصلاحية للخامات، وسجّل مبيعات منتجك، وتابع المخزون.",
+        "links": [("⚡ استلام سريع", "receive"), ("💸 البيع", "sales"), ("📦 المخزون", "stock")]},
+}
+BIZ_LEGACY = {"موزع": "شركة توزيع", "مصنع": "شركة مصنعة", "محل صغير": "مخزن قطاعي صغير"}
+
+def canon_biz(name):
+    """يرجع اسم النشاط المعتمد: الأسماء القديمة بتتحول لأقرب نشاط جديد، والمجهول يرجع صيدلية."""
+    if name in BIZ_PROFILES:
+        return name
+    if name in BIZ_LEGACY:
+        return BIZ_LEGACY[name]
+    return "صيدلية"
+
+DEFAULT_PRICE_POLICY = {"قطاعي": 15.0, "جملة": 7.0, "جملة الجملة": 4.0, "نقدي": 5.0, "round_to": 0.25}
+PRICE_TIERS = ["قطاعي", "جملة", "جملة الجملة", "نقدي"]
+ROUND_STEPS = [0.05, 0.1, 0.25, 0.5, 1.0]
+
+def _round_up_to(x, step):
+    """تقريب لأعلى لأقرب خطوة (مثلا 111.1 بخطوة 0.25 = 111.25)."""
+    try:
+        import math
+        step = float(step)
+        if step <= 0:
+            return round(float(x), 2)
+        return math.ceil(float(x) / step - 1e-9) * step
+    except Exception:
+        return None
+
+def tier_prices(cost, policy=None):
+    """أسعار فئات البيع من التكلفة وسياسة النسب. تكلفة صفر أو سالبة → قاموس فاضي (مفيش تخمين).
+    كل نسبة بتتثبت بين 0 و 100. الناتج تقدير من سياسة المستخدم نفسه."""
+    try:
+        c = float(cost)
+    except (TypeError, ValueError):
+        return {}
+    if not (c > 0):
+        return {}
+    pol = dict(DEFAULT_PRICE_POLICY)
+    if isinstance(policy, dict):
+        pol.update({k: v for k, v in policy.items() if k in pol})
+    step = pol.get("round_to") if pol.get("round_to") in ROUND_STEPS else 0.25
+    out = {}
+    for t in PRICE_TIERS:
+        pct = pol.get(t)
+        try:
+            pct = min(max(float(pct), 0.0), 100.0)
+        except (TypeError, ValueError):
+            pct = DEFAULT_PRICE_POLICY[t]
+        out[t] = round(_round_up_to(c * (1 + pct / 100.0), step), 2)
+    return out
+
+def _json_get(settings, key, default):
+    """يقرا قيمة JSON محفوظة في الإعدادات، وأي تلف يرجع الافتراضي."""
+    import json as _j
+    try:
+        v = (settings or {}).get(key)
+        if v in (None, ""):
+            return default
+        return _j.loads(v)
+    except Exception:
+        return default
+
+def get_sales_policy(settings):
+    """سياسة التسعير من الإعدادات مع دمج الافتراضيات."""
+    pol = dict(DEFAULT_PRICE_POLICY)
+    saved = _json_get(settings, "price_policy_json", {})
+    if isinstance(saved, dict):
+        for k in PRICE_TIERS:
+            try:
+                pol[k] = min(max(float(saved.get(k, pol[k])), 0.0), 100.0)
+            except (TypeError, ValueError):
+                pass
+        if saved.get("round_to") in ROUND_STEPS:
+            pol["round_to"] = saved["round_to"]
+    return pol
+
+def save_sales_policy(settings, policy):
+    """يحفظ سياسة التسعير في نسخة جديدة من الإعدادات (JSON)."""
+    import json as _j
+    out = dict(settings or {})
+    pol = get_sales_policy({})
+    if isinstance(policy, dict):
+        for k in PRICE_TIERS:
+            try:
+                pol[k] = min(max(float(policy.get(k, pol[k])), 0.0), 100.0)
+            except (TypeError, ValueError):
+                pass
+        if policy.get("round_to") in ROUND_STEPS:
+            pol["round_to"] = policy["round_to"]
+    out["price_policy_json"] = _j.dumps(pol, ensure_ascii=False)
+    return out
+
+DEFAULT_VEHICLES = [{"name": "عربية", "cost_km": 5.0}]
+DEFAULT_PLACES = {"الزقازيق": 10.0, "بنها": 45.0, "شبرا الخيمة": 65.0, "القاهرة": 80.0,
+                  "طنطا": 70.0, "المنصورة": 75.0, "الإسماعيلية": 60.0, "السويس": 110.0,
+                  "بورسعيد": 110.0, "دمياط": 120.0, "الإسكندرية": 180.0}
+
+def get_vehicles(settings):
+    """وسائل النقل من الإعدادات. أول مرة: الافتراضي (تقدير)."""
+    v = _json_get(settings, "vehicles_json", None)
+    if isinstance(v, list) and v and all(isinstance(x, dict) and x.get("name") for x in v):
+        return v
+    return list(DEFAULT_VEHICLES)
+
+def save_vehicles(settings, vehicles):
+    import json as _j
+    out = dict(settings or {})
+    clean = []
+    for x in (vehicles or []):
+        try:
+            nm = str(x.get("name") or "").strip()
+            ck = float(x.get("cost_km"))
+            if nm and 0 <= ck <= 1000:
+                clean.append({"name": nm, "cost_km": ck})
+        except (TypeError, ValueError, AttributeError):
+            pass
+    out["vehicles_json"] = _j.dumps(clean or list(DEFAULT_VEHICLES), ensure_ascii=False)
+    return out
+
+def get_places(settings):
+    """الأماكن والمسافات من الإعدادات. أول مرة: بذور تقريبية من منطقة منيا القمح (تقدير)."""
+    v = _json_get(settings, "places_json", None)
+    if isinstance(v, dict) and v:
+        return {str(k): float(x) for k, x in v.items() if _ok_km(x)}
+    return dict(DEFAULT_PLACES)
+
+def _ok_km(x):
+    try:
+        return 0 < float(x) <= 2000
+    except (TypeError, ValueError):
+        return False
+
+def save_places(settings, places):
+    import json as _j
+    out = dict(settings or {})
+    clean = {str(k).strip(): float(x) for k, x in (places or {}).items() if str(k).strip() and _ok_km(x)}
+    out["places_json"] = _j.dumps(clean or dict(DEFAULT_PLACES), ensure_ascii=False)
+    return out
+
+BUILD_ID = "165"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
