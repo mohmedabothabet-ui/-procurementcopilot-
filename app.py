@@ -295,7 +295,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 164 - ترتيب العناوين لقارئ الشاشة، ولوحة يوم فاضية أخف"
+_VB_TXT = "✨ نسخة 165 - قسم البيع والتوزيع: أنشطة أكتر وسياسة تسعير وإعدادات نقل"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -870,6 +870,8 @@ _PAGES = [
     ("invoice", "🧾", "مطابقة الفاتورة", "طابق الفاتورة بعرض السعر"),
     ("receive", "📥", "استلام سريع", "سجّل اللي وصل وحدّث المخزون"),
     ("ask", "💬", "اسأل التطبيق", "اسأل بالعربي عن أسعارك ومخزونك"),
+    ("sales", "💸", "البيع", "سياسات التسعير وحاسبة سعر البيع"),
+    ("dist", "🚚", "التوزيع", "وسائل النقل والأماكن والمسافات"),
     ("tools", "🧰", "أدوات إضافية", "التفاوض والصلاحيات وذاكرة المورد وسجل الأسعار"),
     ("search", "🔎", "البحث الموحد", "أي صنف: سعره وبدائله وبياناته"),
     ("accounts", "👥", "الحسابات والاشتراكات", "مستخدمين وباقات - للأدمن"),
@@ -1056,6 +1058,12 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("165", "قسم البيع والتوزيع: أنشطة أكتر وسياسة تسعير وإعدادات نقل", [
+        "💸 قسم جديد «البيع والتوزيع» بأيقونتين: البيع والتوزيع.",
+        "🏪 أنواع النشاط بقت ١٠: صيدلية، سلسلة صيدليات، مخزن قطاعي صغير وكبير، جملة، جملة الجملة، نقدي، بضاعة في بضاعة، شركة توزيع، شركة مصنعة، وكل نوع بيظبط قنواته ودليله.",
+        "⚙️ سياسة تسعير بتحفظ في ملفك: نسبة كل فئة (قطاعي، جملة، جملة الجملة، نقدي) فوق التكلفة، وحاسبة سعر بيع فورية. النسب الأولى تقدير تعدله.",
+        "🚚 إعدادات التوزيع: وسائل نقلك وتكلفة الكيلو، والأماكن والمسافات (بذور تقريبية تعدلها مرة).",
+    ]),
     ("164", "ترتيب العناوين لقارئ الشاشة، ولوحة يوم فاضية أخف", [
         "♿ عناوين الصفحات بقت مرتبة صح لقارئ الشاشة: عنوان رئيسي للتطبيق، واسم القسم عنوان تاني، والعناوين الفرعية تحته من غير قفز في المستويات.",
         "🏠 لوحة اليوم الفاضية بقت أخف: عدادات ملفك بتظهر بس بعد ما ترفع بياناتك أو تجرّب الديمو، وزرار التجربة المكرر اتشال لأن زرار البداية فوق بيغطيه.",
@@ -1494,11 +1502,13 @@ _SECTIONS = [
     ("buy", "🛒", "المشتريات", ["offers", "invoice", "receive"]),
     ("inv", "📦", "المخزون والجودة", ["stock"]),
     ("sup", "🤝", "الموردون والأسعار", ["tools", "search"]),
+    ("sell", "💸", "البيع والتوزيع", ["sales", "dist"]),
     ("mine", "⚙️", "بياناتي والإعدادات", ["data", "download", "whatsnew", "accounts"]),
 ]
 _SUB_NAMES = {"home": "الصفحة الرئيسية", "ask": "اسأل التطبيق", "offers": "العروض والمقارنة", "invoice": "مطابقة الفاتورة",
               "receive": "استلام سريع", "stock": "المخزون والطلبات", "tools": "سجل الأسعار وذاكرة المورد والتفاوض",
               "search": "البحث الموحد", "data": "بياناتي", "download": "تحميل بياناتك", "whatsnew": "ما الجديد",
+              "sales": "💸 البيع", "dist": "🚚 التوزيع",
               "accounts": "الحسابات والاشتراكات"}
 def _section_of(p):
     for _k, _i, _n, _ps in _SECTIONS:
@@ -1570,14 +1580,9 @@ if _page == "home":
         _c2.button("📦 افتح المخزون", key="kpi_stock", use_container_width=True, on_click=_go, args=("stock",))
         _c3.button("📜 افتح سجل الأسعار", key="kpi_hist", use_container_width=True, on_click=_go, args=("tools",))
         st.caption("استخدم الأقسام الخمسة فوق للتنقل — كل حاجة مربوطة بملف بياناتي.")
-    _BIZ = {
-        "صيدلية": ("ابدأ بالمخزون والصلاحيات، وبعدها قارن عروض الموردين وطابق الفاتورة.", [("📦 المخزون", "stock"), ("💰 العروض", "offers"), ("🧾 الفاتورة", "invoice")]),
-        "موزع": ("ابدأ بسجل الأسعار وذاكرة المورد، وقارن عروض الشركات، واستخدم الاستلام السريع للبضاعة الواردة.", [("📜 سجل الأسعار", "tools"), ("💰 العروض", "offers"), ("⚡ استلام سريع", "receive")]),
-        "مصنع": ("ابدأ بالاستلام بالتشغيلة والصلاحية للخامات والمستلزمات، وقارن عروض الموردين، وتابع سجل الأسعار.", [("⚡ استلام سريع", "receive"), ("📦 المخزون", "stock"), ("📜 سجل الأسعار", "tools")]),
-        "محل صغير": ("ابدأ بالبحث الموحد عن الصنف وسعره، وارفع ملف مخزون بسيط، وتابع سجل الأسعار.", [("🔎 بحث", "search"), ("📁 بياناتي", "data"), ("📜 سجل الأسعار", "tools")]),
-    }
+    _BIZ = {k: (v["guide"], [(lbl, pg) for lbl, pg in v["links"]]) for k, v in BIZ_PROFILES.items()}
     _set0 = st.session_state.get("mydata_settings") or {}
-    _cur = _set0.get("biz_type") if _set0.get("biz_type") in _BIZ else "صيدلية"
+    _cur = canon_biz(_set0.get("biz_type"))
     _opts = list(_BIZ.keys())
     _pick = st.selectbox("🏪 نوع نشاطك", _opts, index=_opts.index(_cur), key="biz_type_sel")
     if _pick != _set0.get("biz_type"):
@@ -3885,6 +3890,82 @@ if _page == "ask":
             st.caption("قريبًا: نفس الشاشة دي هتجاوب على أسئلة عامة (صياغة رسايل، شرح، أفكار) بنموذج ذكاء اصطناعي مجاني، بعلامة واضحة تفرّق بين «من بياناتك» و«وضع عام». بيشتغل بمفتاح مجاني بتحفظه إنت بنفسك في مكان آمن — هيتفعّل لوحده أول ما المفتاح يتحط. مفيش أي حاجة بتتبعت دلوقتي.")
             st.info("⏳ في انتظار مفتاح الذكاء الاصطناعي المجاني — الوضع المحلي فوق شغال زي ما هو.")
 
+if _page == "sales":
+    page_chip("💸", "البيع", "سياسات التسعير وحاسبة سعر البيع", "#b91c1c", "#f87171")
+    think_ahead(page="sales")
+    _set = st.session_state.get("mydata_settings") or {}
+    _prof = BIZ_PROFILES.get(canon_biz(_set.get("biz_type")), BIZ_PROFILES["صيدلية"])
+    st.caption("نشاطك الحالي: **" + canon_biz(_set.get("biz_type")) + "** — قنوات البيع المعتادة ليه: " + "، ".join(_prof["channels"]) + ". تقدر تغير النشاط من الصفحة الرئيسية.")
+    st.subheader("⚙️ سياسة التسعير")
+    st.caption("نسبة الزيادة على سعر التكلفة لكل فئة بيع. النسب اللي هتشوفها أول مرة أرقام بداية (تقدير) عدلها على طريقتك، وبتحفظ في ملف بياناتي مع باقي إعداداتك.")
+    _pol = get_sales_policy(_set)
+    with st.form("policy_form"):
+        _pc1, _pc2 = st.columns(2)
+        _pq = _pc1.number_input("قطاعي % فوق التكلفة", min_value=0.0, max_value=100.0, value=float(_pol["قطاعي"]), step=0.5, key="pol_q")
+        _pg = _pc2.number_input("جملة % فوق التكلفة", min_value=0.0, max_value=100.0, value=float(_pol["جملة"]), step=0.5, key="pol_g")
+        _pg2 = _pc1.number_input("جملة الجملة % فوق التكلفة", min_value=0.0, max_value=100.0, value=float(_pol["جملة الجملة"]), step=0.5, key="pol_g2")
+        _pn2 = _pc2.number_input("نقدي % فوق التكلفة", min_value=0.0, max_value=100.0, value=float(_pol["نقدي"]), step=0.5, key="pol_n")
+        _pr = st.selectbox("تقريب السعر لأقرب", ROUND_STEPS, index=ROUND_STEPS.index(_pol["round_to"]) if _pol["round_to"] in ROUND_STEPS else 2, key="pol_r")
+        if st.form_submit_button("💾 احفظ سياسة التسعير", use_container_width=True, type="primary"):
+            st.session_state["mydata_settings"] = save_sales_policy(_set, {"قطاعي": _pq, "جملة": _pg, "جملة الجملة": _pg2, "نقدي": _pn2, "round_to": _pr})
+            st.success("اتحفظت في إعداداتك — هتنزل مع ملف بياناتي المحدّث.")
+    st.subheader("🧮 حاسبة سعر البيع")
+    st.caption("اكتب تكلفة الصنف وشوف أسعار الفئات الأربع على طول. الحسبة من نسب سياسة التسعير بتاعتك — تقدير بتتحكم فيه، مش سعر نهائي لحد.")
+    _cost = st.number_input("تكلفة الصنف (ج.م)", min_value=0.0, value=0.0, step=0.25, key="sales_cost_in")
+    _prices = tier_prices(_cost, get_sales_policy(st.session_state.get("mydata_settings") or {}))
+    if _prices:
+        _tc = st.columns(4)
+        for _c, _t in zip(_tc, PRICE_TIERS):
+            _c.metric(_t, f"{_prices[_t]:g}")
+        st.caption("كل سعر متقرب لأعلى لخطوة التقريب اللي اخترتها.")
+    elif _cost:
+        st.warning("التكلفة لازم تكون أكبر من صفر.")
+    st.info("جاي في الإصدار الجاي: فواتير البيع بالقنوات (بالمنطقة، بالمندوب، نقدي أو آجل) وهامش كل صنف من سعر شرائه المسجل، وحدود ائتمان العملاء وسقف خصم المندوب.")
+
+if _page == "dist":
+    page_chip("🚚", "التوزيع", "وسائل النقل والأماكن والمسافات", "#1e40af", "#60a5fa")
+    think_ahead(page="dist")
+    _set = st.session_state.get("mydata_settings") or {}
+    st.subheader("🚗 وسائل النقل")
+    st.caption("سجّل عربياتك أو موتوسيكلاتك وتكلفة الكيلو لكل واحدة (بنزين وصيانة واستهلاك). الأرقام الأولى (تقدير) عدلها على حسابك الحقيقي.")
+    _vh = get_vehicles(_set)
+    for _i, _v in enumerate(_vh):
+        _vc1, _vc2 = st.columns([4, 1])
+        _vc1.markdown(f"**{_v['name']}** — {_v['cost_km']:g} ج.م/كم")
+        if _vc2.button("🗑️", key=f"veh_del_{_i}"):
+            st.session_state["mydata_settings"] = save_vehicles(_set, [x for j, x in enumerate(_vh) if j != _i]); st.rerun()
+    with st.form("veh_add"):
+        _va1, _va2 = st.columns(2)
+        _vn = _va1.text_input("اسم وسيلة النقل", placeholder="مثال: عربية ربع نقل")
+        _vk = _va2.number_input("تكلفة الكيلو (ج.م)", min_value=0.0, max_value=1000.0, value=5.0, step=0.5, key="veh_km_in")
+        if st.form_submit_button("➕ أضف وسيلة نقل", use_container_width=True):
+            if _vn.strip():
+                st.session_state["mydata_settings"] = save_vehicles(_set, _vh + [{"name": _vn.strip(), "cost_km": _vk}])
+                st.rerun()
+            else:
+                st.warning("اكتب اسم وسيلة النقل الأول.")
+    st.subheader("📍 الأماكن والمسافات")
+    st.caption("المسافة بالكيلو من مكانك لكل منطقة بتوزع لها. البذور الأولى تقدير تقريبي من منطقة منيا القمح — عدلها مرة على الواقع وبتتثبت في ملفك.")
+    _pl = get_places(_set)
+    for _nm in sorted(_pl, key=lambda x: _pl[x]):
+        _pc1, _pc2 = st.columns([4, 1])
+        _pc1.markdown(f"**{_nm}** — {_pl[_nm]:g} كم")
+        if _pc2.button("🗑️", key=f"plc_del_{_nm}"):
+            _np = dict(_pl); _np.pop(_nm, None)
+            st.session_state["mydata_settings"] = save_places(_set, _np); st.rerun()
+    with st.form("plc_add"):
+        _pa1, _pa2 = st.columns(2)
+        _pnm = _pa1.text_input("اسم المكان", placeholder="مثال: العاشر من رمضان")
+        _pkm = _pa2.number_input("المسافة من مكانك (كم)", min_value=1.0, max_value=2000.0, value=50.0, step=1.0, key="plc_km_in")
+        if st.form_submit_button("➕ أضف مكان", use_container_width=True):
+            if _pnm.strip():
+                _np = dict(_pl); _np[_pnm.strip()] = float(_pkm)
+                st.session_state["mydata_settings"] = save_places(_set, _np)
+                st.rerun()
+            else:
+                st.warning("اكتب اسم المكان الأول.")
+    st.info("جاي في الإصدار اللي بعد الجاي: حاسبة الرحلة (من و إلى) — مكسب أو خسارة البضاعة الرايحة لأي منطقة بعد المندوب والعربية والبنزين والمرتبات والإيجار، وسجل رحلات محفوظ في ملفك.")
+
 if _page == "accounts":
     page_chip("👥", "الحسابات والاشتراكات", "مستخدمين وباقات - للأدمن", "#7c3aed", "#db2777")
     if not st.session_state.get("admin_ok"):
@@ -4114,4 +4195,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 164 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 165 · Streamlit {st.__version__}")
