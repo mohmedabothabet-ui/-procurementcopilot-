@@ -4575,7 +4575,7 @@ def rep_discount_cap(settings):
     except (TypeError, ValueError):
         return 10.0
 
-BUILD_ID = "173"
+BUILD_ID = "174"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
@@ -6884,7 +6884,7 @@ def admin_agent_ask(ins, store, question, api_key, today=None, model=GROQ_MODEL,
 TRIP_COLS = ["رقم الرحلة", "التاريخ", "من", "إلى", "المسافة كم", "قيمة البضاعة",
              "قيمة البيع المتوقعة", "تكلفة المندوب", "يومية السائق", "تكلفة العربية", "البنزين",
              "مصاريف الطريق", "نصيب التكاليف الثابتة", "الفاقد والمرتجعات", "تكلفة أجل التحصيل",
-             "إجمالي التكاليف", "صافي الربح", "الهامش %", "ملاحظة"]
+             "إجمالي التكاليف", "صافي الربح", "الهامش %", "ملاحظة", "المندوب", "وسيلة النقل"]
 TRIP_NUM = ["المسافة كم", "قيمة البضاعة", "قيمة البيع المتوقعة", "تكلفة المندوب",
             "يومية السائق", "تكلفة العربية", "البنزين", "مصاريف الطريق", "نصيب التكاليف الثابتة",
             "الفاقد والمرتجعات", "تكلفة أجل التحصيل",
@@ -6984,12 +6984,55 @@ def fix_trips(df):
         if c not in d.columns:
             d[c] = ""
     d = d[TRIP_COLS].copy()
-    for c in ("رقم الرحلة", "التاريخ", "من", "إلى", "ملاحظة"):
+    for c in ("رقم الرحلة", "التاريخ", "من", "إلى", "ملاحظة", "المندوب", "وسيلة النقل"):
         d[c] = d[c].astype(str).str.strip().replace({"nan": "", "None": ""})
     for c in TRIP_NUM:
         d[c] = _pn(d[c])
     d = d[(d["من"] != "") & (d["إلى"] != "")]
     return d.reset_index(drop=True)
+
+
+def assign_trip(trips_df, trip_no, rep="", vehicle="", vehicles=None):
+    """يعيّن مندوب ووسيلة نقل لرحلة موجودة. فشل-مغلق: الرحلة لازم تكون موجودة،
+    ووسيلة النقل لو اتكتبت لازم تكون من وسائل النقل المتعرفة في الإعدادات.
+    يرجع (الجدول الجديد، اتغير؟، رسالة)."""
+    d = fix_trips(trips_df)
+    idx = d.index[d["رقم الرحلة"].astype(str).str.strip() == str(trip_no).strip()]
+    if not len(idx):
+        return d, False, "الرحلة مش موجودة"
+    v = str(vehicle or "").strip()
+    if v:
+        known = {str(x.get("name", "")).strip() for x in (vehicles or [])}
+        if v not in known:
+            return d, False, "وسيلة النقل دي مش متعرفة في الإعدادات"
+    i = idx[0]
+    r = str(rep or "").strip()
+    if not r and not v:
+        return d, False, "اكتب مندوب أو اختار وسيلة نقل"
+    if r:
+        d.at[i, "المندوب"] = r
+    if v:
+        d.at[i, "وسيلة النقل"] = v
+    return d, True, "اتحفظ التعيين"
+
+def trip_schedule(trips_df):
+    """جدولة الرحلات لكل مندوب ولكل وسيلة نقل: عدد الرحلات وإجمالي الكم وإجمالي التكاليف وصافي الربح.
+    بس الرحلات المتعيّنة. فشل-مغلق: رحلة من غير إجمالي تكاليف مسجل مش بتتحسب في المجاميع (مش صفر)."""
+    d = fix_trips(trips_df)
+    cols = ["العدد", "إجمالي الكم", "إجمالي التكاليف", "صافي الربح"]
+    def _grp(key):
+        sub = d[d[key].astype(str).str.strip() != ""]
+        rows = []
+        for name, g in sub.groupby(sub[key].astype(str).str.strip()):
+            km = pd.to_numeric(g["المسافة كم"], errors="coerce")
+            tc = pd.to_numeric(g["إجمالي التكاليف"], errors="coerce")
+            pf = pd.to_numeric(g["صافي الربح"], errors="coerce")
+            rows.append({key: name, "العدد": len(g),
+                         "إجمالي الكم": round(km.sum(), 2) if km.notna().any() else None,
+                         "إجمالي التكاليف": round(tc.sum(), 2) if tc.notna().any() else None,
+                         "صافي الربح": round(pf.sum(), 2) if pf.notna().any() else None})
+        return pd.DataFrame(rows, columns=[key] + cols)
+    return _grp("المندوب"), _grp("وسيلة النقل")
 
 def next_trip_no(trips_df):
     """أول رقم رحلة فاضل: أكبر رقم + 1، أو 1 لو مفيش رحلات."""
