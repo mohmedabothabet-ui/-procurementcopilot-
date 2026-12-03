@@ -181,6 +181,7 @@ _TIPS = {
 
 # v166: hover (desktop) / long-press (touch) explanations on every input field
 _FTIPS = {
+ "اختار الرحلة": "اختار رحلة محفوظة من سجل الرحلات. التعيين بيتحفظ على الرحلة نفسها.",
  "اسم المستلم": "اسم اللي استلم الطلب فعلا. بيتسجل مع وقت التسليم في إذن الصرف.",
  "التوقيع النصي (المستلم يكتب اسمه بنفسه)": "المستلم يكتب اسمه بنفسه كإثبات استلام. ميرضاش يتسجل التسليم من غيره.",
  "رقم الفاتورة": "اختار فاتورة بيع مسجلة. إذن التجهيز بياخد سطورها (الصنف والتشغيلة والكمية) زي ما هي من غير تعديل.",
@@ -455,7 +456,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 173 - تجهيز وصرف الطلبات وإثبات التسليم"
+_VB_TXT = "✨ نسخة 174 - جدولة المندوبين والعربيات على الرحلات"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -1229,6 +1230,11 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("174", "جدولة المندوبين والعربيات على الرحلات", [
+        "🧑‍✈️ تعيين كل رحلة محفوظة لمندوب ووسيلة نقل من اللي عرّفتهم في الإعدادات، من صفحة التوزيع",
+        "📊 جدولة كل مندوب وكل وسيلة نقل: عدد الرحلات وإجمالي الكيلومترات وإجمالي التكاليف وصافي الربح",
+        "🔒 فشل مغلق: وسيلة نقل مش متعرفة في الإعدادات مترفضش، ورحلة من غير تكاليف مسجلة مش بتتحسب في المجاميع",
+    ]),
     ("173", "تجهيز وصرف الطلبات وإثبات التسليم", [
         "📦 إذن تجهيز من فاتورة بيع: سطور الفاتورة بتتحول لقائمة تجهيز فيها الصنف والتشغيلة والكمية والموقع من شيت المخزون",
         "🚚 حالة الإذن بتمشي لقدام بس: قيد التجهيز ثم خرج للتسليم ثم اتسلّم، ومفيش رجوع ولا تخطي",
@@ -4534,6 +4540,35 @@ if _page == "dist":
         _s1.metric("عدد الرحلات", _nt)
         _s2.metric("رحلات خسرانة", _losers)
         _s3.metric("متوسط الهامش %", f"{_avg_m.mean():.1f}%" if len(_avg_m) else "-")
+    st.subheader("🧑‍✈️ جدولة المندوبين والعربيات")
+    st.caption("عيّن لكل رحلة محفوظة مندوب ووسيلة نقل من اللي عرّفتهم في الإعدادات، وشوف جدولة كل مندوب وكل عربية. بتتحفظ في ملف بياناتي المحدّث.")
+    _trips_a = fix_trips(st.session_state.get("mydata_trips"))
+    if _trips_a.empty:
+        st.info("مفيش رحلات محفوظة لسه — احسب واحفظ رحلة من حاسبة الرحلة اللي فوق الأول.")
+    else:
+        _veh_a = [str(v.get("name", "")).strip() for v in get_vehicles(st.session_state.get("mydata_settings") or {}) if str(v.get("name", "")).strip()]
+        with st.form("trip_assign_form", clear_on_submit=True):
+            _tno = st.selectbox("اختار الرحلة", _trips_a["رقم الرحلة"].astype(str).tolist(), key="trip_assign_no")
+            _ta1, _ta2 = st.columns(2)
+            _trep = _ta1.text_input("المندوب", key="trip_assign_rep", placeholder="اسم المندوب")
+            _tveh = _ta2.selectbox("وسيلة النقل", [""] + _veh_a, key="trip_assign_veh")
+            _tasub = st.form_submit_button("📌 احفظ التعيين", use_container_width=True, type="primary")
+        if _tasub:
+            _newt, _tok, _tmsg = assign_trip(_trips_a, _tno, rep=_trep, vehicle=_tveh, vehicles=get_vehicles(st.session_state.get("mydata_settings") or {}))
+            st.session_state["mydata_trips"] = _newt
+            if _tok:
+                st.success(_tmsg + " — هتنزل مع ملف بياناتي المحدّث.")
+                st.rerun()
+            else:
+                st.warning(_tmsg)
+        _by_rep, _by_veh = trip_schedule(_trips_a)
+        if not _by_rep.empty:
+            st.markdown("**جدولة كل مندوب:**")
+            st.table(_by_rep)
+        if not _by_veh.empty:
+            st.markdown("**جدولة كل وسيلة نقل:**")
+            st.table(_by_veh)
+
     st.subheader("🗺️ خطوط التوزيع المتكررة")
     st.caption("عرّف خطوطك الثابتة: اسم الخط ويومه ومندوبه ووسيلة نقله، وضيف له العملاء محطة محطة. بتتحفظ في ملف بياناتي المحدّث.")
     _set_d = st.session_state.get("mydata_settings") or {}
@@ -4894,4 +4929,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 173 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 174 · Streamlit {st.__version__}")
