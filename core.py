@@ -1452,7 +1452,7 @@ def read_excel_smart(f, fields):
 
 # ---------------- unified user data file (بياناتي.xlsx) ----------------
 
-MYDATA_SHEETS = {"links": "روابط", "history": "سجل الأسعار", "suppliers": "الموردين", "settings": "إعدادات", "discounts": "خصومات الأصناف", "public": "أسعار الجمهور", "public_src": "مصدر الأسعار", "item_disc": "أساسي الأصناف", "reference": "أسعار فارما أوفرسيز", "stock": "المخزون", "batches": "التشغيلات", "returns": "مرتجعات ونواقص", "cofix": "تصحيحات الشركات", "approved": "تغييرات معتمدة", "orders": "طلباتي", "announcements": "إعلانات رسمية", "controlled": "سجل مواد مخدرة", "recv": "سجل الاستلام", "ibarc": "باركود داخلي", "reasons": "أسباب القرارات", "offer_log": "سجل العروض", "counts": "فروقات الجرد", "chain": "سلسلة الطلب", "audit": "سجل التدقيق", "holds": "حجز التشغيلات", "salesh": "تاريخ المبيعات", "sales_inv": "فواتير البيع", "trips": "رحلات التوزيع", "routes": "خطوط التوزيع"}
+MYDATA_SHEETS = {"links": "روابط", "history": "سجل الأسعار", "suppliers": "الموردين", "settings": "إعدادات", "discounts": "خصومات الأصناف", "public": "أسعار الجمهور", "public_src": "مصدر الأسعار", "item_disc": "أساسي الأصناف", "reference": "أسعار فارما أوفرسيز", "stock": "المخزون", "batches": "التشغيلات", "returns": "مرتجعات ونواقص", "cofix": "تصحيحات الشركات", "approved": "تغييرات معتمدة", "orders": "طلباتي", "announcements": "إعلانات رسمية", "controlled": "سجل مواد مخدرة", "recv": "سجل الاستلام", "ibarc": "باركود داخلي", "reasons": "أسباب القرارات", "offer_log": "سجل العروض", "counts": "فروقات الجرد", "chain": "سلسلة الطلب", "audit": "سجل التدقيق", "holds": "حجز التشغيلات", "salesh": "تاريخ المبيعات", "sales_inv": "فواتير البيع", "trips": "رحلات التوزيع", "routes": "خطوط التوزيع", "storage": "أماكن التخزين", "templog": "سجل الحرارة"}
 
 STOCK_SHEET_COLS = ["الصنف", "الكمية", "باركود", "الكود", "الشركة", "الموقع", "المرجح %", "اخر خصم %", "الصنف في القاموس", "إجمالي التكلفة", "إجمالي الكمية", "رصيد الكوته", "الحد الأدنى", "مبيعات الشهر"]
 
@@ -2071,7 +2071,7 @@ def load_my_data(f):
     links (offer->stock mapping), history (DataFrame or None), suppliers (DataFrame or
     None), settings (dict of str->value). Missing sheets or an unreadable file give
     empty parts; this never raises."""
-    out = {"links": {}, "history": None, "suppliers": None, "settings": {}, "discounts": None, "public": None, "public_src": None, "item_disc": None, "reference": None, "stock": None, "batches": None, "returns": None, "cofix": None, "approved": None, "orders": None, "announcements": None, "controlled": None, "recv": None, "ibarc": None, "reasons": None, "chain": None, "audit": None, "holds": None, "salesh": None, "sales_inv": None, "trips": None, "routes": None}
+    out = {"links": {}, "history": None, "suppliers": None, "settings": {}, "discounts": None, "public": None, "public_src": None, "item_disc": None, "reference": None, "stock": None, "batches": None, "returns": None, "cofix": None, "approved": None, "orders": None, "announcements": None, "controlled": None, "recv": None, "ibarc": None, "reasons": None, "chain": None, "audit": None, "holds": None, "salesh": None, "sales_inv": None, "trips": None, "routes": None, "storage": None, "templog": None}
     if isinstance(f, (bytes, bytearray)):
         f = io.BytesIO(f)
     try:
@@ -2169,6 +2169,14 @@ def load_my_data(f):
             rt = fix_routes(pd.read_excel(xl, MYDATA_SHEETS["routes"]))
             if not rt.empty:
                 out["routes"] = rt
+        if MYDATA_SHEETS["storage"] in names:
+            stg = fix_storage(pd.read_excel(xl, MYDATA_SHEETS["storage"]))
+            if not stg.empty:
+                out["storage"] = stg
+        if MYDATA_SHEETS["templog"] in names:
+            tl = fix_templog(pd.read_excel(xl, MYDATA_SHEETS["templog"]))
+            if not tl.empty:
+                out["templog"] = tl
         if MYDATA_SHEETS["holds"] in names:
             hd = fix_holds(pd.read_excel(xl, MYDATA_SHEETS["holds"]))
             if not hd.empty:
@@ -2197,7 +2205,7 @@ def load_my_data(f):
     return out
 
 
-def build_my_data(links=None, history=None, suppliers=None, settings=None, discounts=None, public=None, public_src=None, item_disc=None, reference=None, stock=None, batches=None, returns=None, cofix=None, approved=None, orders=None, announcements=None, controlled=None, recv=None, ibarc=None, reasons=None, offer_log=None, counts=None, chain=None, audit=None, holds=None, salesh=None, sales_inv=None, trips=None, routes=None):
+def build_my_data(links=None, history=None, suppliers=None, settings=None, discounts=None, public=None, public_src=None, item_disc=None, reference=None, stock=None, batches=None, returns=None, cofix=None, approved=None, orders=None, announcements=None, controlled=None, recv=None, ibarc=None, reasons=None, offer_log=None, counts=None, chain=None, audit=None, holds=None, salesh=None, sales_inv=None, trips=None, routes=None, storage=None, templog=None):
     """Serialize the unified workbook to xlsx bytes. Empty parts become header-only
     sheets so the file always has the same five sheets."""
     links_df = links_to_df(links or {})
@@ -2248,6 +2256,8 @@ def build_my_data(links=None, history=None, suppliers=None, settings=None, disco
         fix_sales_inv(sales_inv).to_excel(w, sheet_name=MYDATA_SHEETS["sales_inv"], index=False)
         fix_trips(trips).to_excel(w, sheet_name=MYDATA_SHEETS["trips"], index=False)
         fix_routes(routes).to_excel(w, sheet_name=MYDATA_SHEETS["routes"], index=False)
+        fix_storage(storage).to_excel(w, sheet_name=MYDATA_SHEETS["storage"], index=False)
+        fix_templog(templog).to_excel(w, sheet_name=MYDATA_SHEETS["templog"], index=False)
     return b.getvalue()
 
 
@@ -4560,7 +4570,7 @@ def rep_discount_cap(settings):
     except (TypeError, ValueError):
         return 10.0
 
-BUILD_ID = "171"
+BUILD_ID = "172"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
@@ -7184,6 +7194,132 @@ def routes_for_day(routes, day):
     """محطات يوم معين مرتبة بالخط ثم بترتيب الكتابة."""
     d = fix_routes(routes)
     return d[d["اليوم"] == day].reset_index(drop=True)
+
+STORAGE_COLS = ["المكان", "النوع", "ثلاجة", "ملاحظات"]
+STORAGE_TYPES = ["رف", "منطقة", "درج", "غرفة", "أخرى"]
+TEMPLOG_COLS = ["التاريخ", "الوقت", "المكان", "الدرجة", "المصدر", "ملاحظة"]
+
+def fix_storage(df):
+    """يفضّي شيت أماكن التخزين: صف من غير اسم مكان بيتشال، تكرار نفس الاسم بيتحتفظ بأوله بس،
+    علم الثلاجة «نعم» أو فاضي. مفيش تخمين لأي قيمة. لا يفشل أبدا."""
+    if df is None or not hasattr(df, "columns"):
+        return pd.DataFrame(columns=STORAGE_COLS)
+    d = df.copy()
+    d.columns = [str(c).strip() for c in d.columns]
+    for c in STORAGE_COLS:
+        if c not in d.columns:
+            d[c] = ""
+    d = d[STORAGE_COLS].copy()
+    for c in STORAGE_COLS:
+        d[c] = d[c].fillna("").astype(str).str.strip()
+    d["ثلاجة"] = d["ثلاجة"].apply(lambda v: "نعم" if v in ("نعم", "1", "true", "True", "أيوه", "ايوه") else "")
+    d = d[d["المكان"] != ""].reset_index(drop=True)
+    seen, keep = set(), []
+    for ix, r in d.iterrows():
+        k = norm(r["المكان"])
+        if k in seen:
+            continue
+        seen.add(k)
+        keep.append(ix)
+    return d.loc[keep].reset_index(drop=True)
+
+def add_storage_place(storage, name, ptype="", fridge=False, notes=""):
+    """يضيف مكان تخزين. يرجع (الجدول الجديد، رسالة خطأ أو فاضي). فشل مغلق: اسم فاضي أو مكرر = مفيش إضافة."""
+    d = fix_storage(storage)
+    name = str(name or "").strip()
+    if not name:
+        return d, "اكتب اسم المكان الأول (مثال: رف 3 أو ثلاجة اللقاحات)."
+    if norm(name) in set(norm(x) for x in d["المكان"]):
+        return d, "المكان ده متعرف قبل كده — عدّل اسمه أو امسح القديم الأول."
+    row = {"المكان": name, "النوع": str(ptype or "").strip(), "ثلاجة": "نعم" if fridge else "", "ملاحظات": str(notes or "").strip()}
+    return pd.concat([d, pd.DataFrame([row])], ignore_index=True), ""
+
+def remove_storage_place(storage, row_idx):
+    """يمسح مكان برقم سطره الظاهر. رقم خارج النطاق = مفيش تغيير (فشل مغلق)."""
+    d = fix_storage(storage)
+    try:
+        i = int(row_idx)
+    except (TypeError, ValueError):
+        return d
+    if i < 0 or i >= len(d):
+        return d
+    return d.drop(d.index[i]).reset_index(drop=True)
+
+def fridge_places(storage):
+    """أسماء الأماكن المعلّمة ثلاجة (سلسلة تبريد 2-8 درجة)."""
+    d = fix_storage(storage)
+    return set(d.loc[d["ثلاجة"] == "نعم", "المكان"].tolist())
+
+def fix_templog(df):
+    """يفضّي سجل قراءات الحرارة: سطر من غير مكان أو من غير درجة رقمية بيتشال،
+    المصدر دايما «يدوي» (القراءات بيدخلها المستخدم بنفسه). مفيش تخمين. لا يفشل أبدا."""
+    if df is None or not hasattr(df, "columns"):
+        return pd.DataFrame(columns=TEMPLOG_COLS)
+    d = df.copy()
+    d.columns = [str(c).strip() for c in d.columns]
+    for c in TEMPLOG_COLS:
+        if c not in d.columns:
+            d[c] = ""
+    d = d[TEMPLOG_COLS].copy()
+    for c in ("التاريخ", "الوقت", "المكان", "المصدر", "ملاحظة"):
+        d[c] = d[c].fillna("").astype(str).str.strip()
+    d["الدرجة"] = _pn(d["الدرجة"], errors="coerce")
+    d.loc[d["المصدر"] == "", "المصدر"] = "يدوي"
+    return d[(d["المكان"] != "") & (d["الدرجة"].notna())].reset_index(drop=True)
+
+def add_temp_reading(templog, place, temp_c, note="", date_str="", time_str=""):
+    """يسجل قراءة حرارة يدوية لمكان. يرجع (السجل الجديد، رسالة خطأ أو فاضي).
+    فشل مغلق: مكان فاضي أو درجة مش رقم = مفيش تسجيل. المصدر بيتكتب «يدوي» دايما."""
+    d = fix_templog(templog)
+    place = str(place or "").strip()
+    if not place:
+        return d, "اختار المكان الأول. لو لسه معرفتوش، ضيفه من فورم أماكن التخزين فوق."
+    t = num(temp_c)
+    if t is None:
+        return d, "اكتب درجة الحرارة رقم (مثال: 5 أو 5.5)."
+    if not date_str:
+        import datetime as _dt
+        date_str = _dt.date.today().isoformat()
+    if not time_str:
+        import datetime as _dt2
+        time_str = _dt2.datetime.now().strftime("%H:%M")
+    row = {"التاريخ": str(date_str), "الوقت": str(time_str), "المكان": place, "الدرجة": t,
+           "المصدر": "يدوي", "ملاحظة": str(note or "").strip()}
+    return pd.concat([d, pd.DataFrame([row])], ignore_index=True), ""
+
+def temp_range_bad(templog, storage):
+    """قراءات الأماكن المعلّمة ثلاجة اللي خارج نطاق سلسلة التبريد (2-8 درجة حسب WHO GDP).
+    أماكن مش ثلاجة مالهاش نطاق متعرف، فقراءاتها مش بتتحكم (مش بنخمّن نطاق)."""
+    d = fix_templog(templog)
+    if d.empty:
+        return pd.DataFrame(columns=TEMPLOG_COLS + ["الحالة"])
+    fr = set(norm(x) for x in fridge_places(storage))
+    d = d.copy()
+    d["_fr"] = d["المكان"].apply(lambda v: norm(v) in fr)
+    bad = d[d["_fr"] & ((d["الدرجة"] < COLD_RANGE[0]) | (d["الدرجة"] > COLD_RANGE[1]))].copy()
+    if bad.empty:
+        return pd.DataFrame(columns=TEMPLOG_COLS + ["الحالة"])
+    bad["الحالة"] = bad["الدرجة"].apply(lambda t: "أقل من 2" if t < COLD_RANGE[0] else "أعلى من 8")
+    return bad[TEMPLOG_COLS + ["الحالة"]].reset_index(drop=True)
+
+def cold_stock_report(stock, storage):
+    """تقرير الأصناف المبردة من المخزون: أصناف موقعها مكان معلّم ثلاجة، وأصناف اسمها يوحي
+    إنها مبردة (قايمة الكلمات المحافظة) بس موقعها مش ثلاجة أو فاضي — دي تحذير.
+    يرجع (أصناف في ثلاجة، أصناف يبدو إنها مبردة برة الثلاجة). مش بنخمّن: المجهول None مش بيتقال مبرد."""
+    st_ok = fix_stock_sheet(stock)
+    fr = set(norm(x) for x in fridge_places(storage))
+    cold_cols = ["الصنف", "الموقع", "الكمية"]
+    in_fridge, suspect = [], []
+    if st_ok.empty:
+        return pd.DataFrame(columns=cold_cols), pd.DataFrame(columns=cold_cols)
+    for _, r in st_ok.iterrows():
+        loc = str(r.get("الموقع") or "").strip()
+        in_f = bool(loc) and norm(loc) in fr
+        if in_f:
+            in_fridge.append({"الصنف": r["الصنف"], "الموقع": loc, "الكمية": r.get("الكمية", "")})
+        elif cold_chain_required(r["الصنف"]) is True:
+            suspect.append({"الصنف": r["الصنف"], "الموقع": loc or "(فاضي)", "الكمية": r.get("الكمية", "")})
+    return pd.DataFrame(in_fridge, columns=cold_cols), pd.DataFrame(suspect, columns=cold_cols)
 
 def _inv_amounts(inv):
     """سطور فواتير البيع بإجمالي وربح كل سطر. الصافي = الكمية × السعر بعد الخصم.
