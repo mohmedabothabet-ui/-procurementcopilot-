@@ -181,6 +181,9 @@ _TIPS = {
 
 # v166: hover (desktop) / long-press (touch) explanations on every input field
 _FTIPS = {
+ "اسم المستلم": "اسم اللي استلم الطلب فعلا. بيتسجل مع وقت التسليم في إذن الصرف.",
+ "التوقيع النصي (المستلم يكتب اسمه بنفسه)": "المستلم يكتب اسمه بنفسه كإثبات استلام. ميرضاش يتسجل التسليم من غيره.",
+ "رقم الفاتورة": "اختار فاتورة بيع مسجلة. إذن التجهيز بياخد سطورها (الصنف والتشغيلة والكمية) زي ما هي من غير تعديل.",
  "اسم المكان": "اسم واضح للرف أو المنطقة (مثال: رف 3 أو ثلاجة اللقاحات). الموقع في شيت المخزون بيتكتب بنفس الاسم علشان الربط يتم.",
  "النوع": "نوع المكان: رف أو منطقة أو درج أو غرفة. للتنظيم بس ومبيأثرش في الحسابات.",
  "ثلاجة (سلسلة تبريد 2-8 درجة)": "علّمها لو المكان ثلاجة. قراءات الحرارة للأماكن المعلّمة بس اللي بتتراقب ضد نطاق 2-8 درجة.",
@@ -452,7 +455,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 172 - مواقع التخزين وسلسلة التبريد"
+_VB_TXT = "✨ نسخة 173 - تجهيز وصرف الطلبات وإثبات التسليم"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -1069,6 +1072,7 @@ def _mydata_fp():
            _ln(st.session_state.get("mydata_routes")),
            _ln(st.session_state.get("mydata_storage")),
            _ln(st.session_state.get("mydata_templog")),
+           _ln(st.session_state.get("mydata_dispatch")),
            _ln(st.session_state.get("mydata_audit")),
             repr(sorted((st.session_state.get("mydata_settings") or {}).items())),
             repr((st.session_state.get("obuyer_in") or st.session_state.get("buyer_in") or "",
@@ -1131,6 +1135,7 @@ def _mydata_dl_bytes():
             routes=st.session_state.get("mydata_routes"),
             storage=st.session_state.get("mydata_storage"),
             templog=st.session_state.get("mydata_templog"),
+            dispatch=st.session_state.get("mydata_dispatch"),
             settings=_settings_out())
         st.session_state["mydata_dl_fp"] = _fp
     return st.session_state["mydata_dl_bytes"]
@@ -1143,7 +1148,7 @@ def _merge_md(md):
                       ("reference", True), ("stock", False), ("batches", False), ("returns", False),
                       ("cofix", False), ("approved", False), ("orders", False), ("announcements", False),
                       ("controlled", False), ("recv", False), ("ibarc", False), ("reasons", False),
-                      ("offer_log", False), ("counts", False), ("chain", False), ("audit", False), ("holds", False), ("salesh", False), ("sales_inv", False), ("trips", False), ("routes", False), ("storage", False), ("templog", False)):
+                      ("offer_log", False), ("counts", False), ("chain", False), ("audit", False), ("holds", False), ("salesh", False), ("sales_inv", False), ("trips", False), ("routes", False), ("storage", False), ("templog", False), ("dispatch", False)):
         st.session_state["mydata_" + _k] = md.get(_k)
         if _salt:
             st.session_state["md_salt"] = st.session_state.get("md_salt", 0) + 1
@@ -1224,6 +1229,12 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("173", "تجهيز وصرف الطلبات وإثبات التسليم", [
+        "📦 إذن تجهيز من فاتورة بيع: سطور الفاتورة بتتحول لقائمة تجهيز فيها الصنف والتشغيلة والكمية والموقع من شيت المخزون",
+        "🚚 حالة الإذن بتمشي لقدام بس: قيد التجهيز ثم خرج للتسليم ثم اتسلّم، ومفيش رجوع ولا تخطي",
+        "✍️ إثبات التسليم: تسجيل «اتسلّم» ميرضاش من غير اسم المستلم والتوقيع النصي، ووقت التسليم بيتسجل تلقائي",
+        "🔗 الأذون بتتحفظ في شيت أذون الصرف في ملف بياناتي المحدّث",
+    ]),
     ("172", "مواقع التخزين وسلسلة التبريد", [
         "🧊 أماكن التخزين في صفحة المخزون: عرّف أرففك ومناطقك وعلّم مكان «ثلاجة» (سلسلة تبريد 2-8 درجة)",
         "🌡️ سجل قراءات الحرارة: قراءة يدوية لكل مكان بالتاريخ والوقت ومعلّمة «يدوي»، بتتحفظ في بياناتك",
@@ -4334,7 +4345,7 @@ if _page == "sales":
         _m1, _m2 = st.columns(2)
         _m1.metric("إجمالي المبيعات المسجلة", f"{_tot:,.2f} ج.م")
         _m2.metric("إجمالي الهامش (للسطور اللي ليها تكلفة)", f"{_mg:,.2f} ج.م")
-    st.info("موجود دلوقتي في صفحة التوزيع: حاسبة الرحلة (من و إلى) وسجل الرحلات وخطوط التوزيع المتكررة وتقارير البيع.")
+    st.info("موجود دلوقتي في صفحة التوزيع: حاسبة الرحلة (من و إلى) وسجل الرحلات وخطوط التوزيع المتكررة وتجهيز وصرف الطلبات وتقارير البيع.")
 
 if _page == "dist":
     page_chip("🚚", "التوزيع", "وسائل النقل والأماكن والمسافات", "#1e40af", "#60a5fa")
@@ -4570,6 +4581,69 @@ if _page == "dist":
                 st.warning("الرقم ده مش موجود في الجدول.")
     else:
         st.info("مفيش خطوط متعرفة لسه — ضيف أول محطة من الفورم اللي فوق.")
+
+
+    st.subheader("📦 تجهيز وصرف الطلبات")
+    st.caption("من فاتورة بيع مسجلة بتعمل إذن تجهيز بسطورها، وبعدين بتحركه خطوة خطوة: قيد التجهيز ثم خرج للتسليم ثم اتسلّم. تسجيل التسليم محتاج اسم المستلم وتوقيع نصي. بيتحفظ في ملف بياناتي المحدّث.")
+    _inv_d = fix_sales_inv(st.session_state.get("mydata_sales_inv"))
+    if _inv_d.empty:
+        st.info("مفيش فواتير بيع مسجلة لسه — سجّل فاتورة من صفحة البيع الأول وبعدين اعمل إذن التجهيز منها.")
+    else:
+        _invnos_d = sorted(_inv_d["رقم الفاتورة"].astype(str).str.strip().unique())
+        with st.form("dispatch_add_form", clear_on_submit=True):
+            _dinv = st.selectbox("رقم الفاتورة", _invnos_d, key="dispatch_inv_in")
+            _dnote = st.text_input("ملاحظات (اختياري)", key="dispatch_note_in")
+            _dsub = st.form_submit_button("➕ إنشاء إذن تجهيز", use_container_width=True, type="primary")
+        if _dsub:
+            _newd, _dno = create_dispatch(st.session_state.get("mydata_dispatch"), _inv_d, _dinv, notes=_dnote)
+            if not _dno:
+                st.warning("الفاتورة دي مفيهاش سطور — مفيش إذن اتعمل.")
+            else:
+                st.session_state["mydata_dispatch"] = _newd
+                st.success(f"اتعمل إذن تجهيز رقم {_dno} للفاتورة {_dinv} — حالته قيد التجهيز.")
+                st.rerun()
+    _dp = fix_dispatch(st.session_state.get("mydata_dispatch"))
+    if not _dp.empty:
+        st.table(_dp)
+        _stk_d = st.session_state.get("mydata_stock")
+        for _, _dr in _dp.iterrows():
+            if _dr["الحالة"] == "اتسلّم":
+                continue
+            with st.expander(f"إذن {_dr['رقم الإذن']} — فاتورة {_dr['رقم الفاتورة']} ({_dr['العميل']}) — {_dr['الحالة']}"):
+                _pl = dispatch_pick_lines(_inv_d, _dr["رقم الفاتورة"])
+                if len(_pl):
+                    _pl = _pl.copy()
+                    if _stk_d is not None and hasattr(_stk_d, "columns") and "الموقع" in _stk_d.columns:
+                        _locm = {str(r["الصنف"]).strip(): str(r.get("الموقع") or "").strip() for _, r in _stk_d.iterrows()}
+                        _pl["الموقع"] = _pl["الصنف"].apply(lambda x: _locm.get(str(x).strip(), ""))
+                    st.caption("سطور التجهيز (الموقع من شيت المخزون لو متسجل):")
+                    st.table(_pl)
+                if _dr["الحالة"] == "قيد التجهيز":
+                    with st.form(f"dsp_out_{_dr['رقم الإذن']}"):
+                        _do = st.form_submit_button("🚚 سجّل خروج للتسليم", use_container_width=True, type="primary")
+                    if _do:
+                        _nd, _okd, _msgd = advance_dispatch(_dp, _dr["رقم الإذن"])
+                        st.session_state["mydata_dispatch"] = _nd
+                        if _okd:
+                            st.success(_msgd)
+                            st.rerun()
+                        else:
+                            st.warning(_msgd)
+                else:
+                    with st.form(f"dsp_done_{_dr['رقم الإذن']}", clear_on_submit=True):
+                        _drc = st.text_input("اسم المستلم", key=f"dsp_rcv_{_dr['رقم الإذن']}")
+                        _dsg = st.text_input("التوقيع النصي (المستلم يكتب اسمه بنفسه)", key=f"dsp_sig_{_dr['رقم الإذن']}")
+                        _dd = st.form_submit_button("✅ سجّل التسليم", use_container_width=True, type="primary")
+                    if _dd:
+                        _nd, _okd, _msgd = advance_dispatch(_dp, _dr["رقم الإذن"], receiver=_drc, signature=_dsg)
+                        st.session_state["mydata_dispatch"] = _nd
+                        if _okd:
+                            st.success(_msgd + " — وقت التسليم اتسجل تلقائي.")
+                            st.rerun()
+                        else:
+                            st.warning(_msgd)
+    else:
+        st.info("مفيش أذون صرف لسه.")
 
     st.subheader("📈 تقارير البيع")
     st.caption("أرقام مجمعة من فواتير البيع المسجلة عندك بس. مفيش تخمين: السطر اللي مالوش تكلفة مسجلة مش بيتدخل في الربح خالص.")
@@ -4820,4 +4894,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 172 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 173 · Streamlit {st.__version__}")
