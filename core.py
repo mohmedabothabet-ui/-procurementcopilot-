@@ -1452,7 +1452,7 @@ def read_excel_smart(f, fields):
 
 # ---------------- unified user data file (بياناتي.xlsx) ----------------
 
-MYDATA_SHEETS = {"links": "روابط", "history": "سجل الأسعار", "suppliers": "الموردين", "settings": "إعدادات", "discounts": "خصومات الأصناف", "public": "أسعار الجمهور", "public_src": "مصدر الأسعار", "item_disc": "أساسي الأصناف", "reference": "أسعار فارما أوفرسيز", "stock": "المخزون", "batches": "التشغيلات", "returns": "مرتجعات ونواقص", "cofix": "تصحيحات الشركات", "approved": "تغييرات معتمدة", "orders": "طلباتي", "announcements": "إعلانات رسمية", "controlled": "سجل مواد مخدرة", "recv": "سجل الاستلام", "ibarc": "باركود داخلي", "reasons": "أسباب القرارات", "offer_log": "سجل العروض", "counts": "فروقات الجرد", "chain": "سلسلة الطلب", "audit": "سجل التدقيق", "holds": "حجز التشغيلات", "salesh": "تاريخ المبيعات", "sales_inv": "فواتير البيع", "trips": "رحلات التوزيع", "routes": "خطوط التوزيع", "storage": "أماكن التخزين", "templog": "سجل الحرارة"}
+MYDATA_SHEETS = {"links": "روابط", "history": "سجل الأسعار", "suppliers": "الموردين", "settings": "إعدادات", "discounts": "خصومات الأصناف", "public": "أسعار الجمهور", "public_src": "مصدر الأسعار", "item_disc": "أساسي الأصناف", "reference": "أسعار فارما أوفرسيز", "stock": "المخزون", "batches": "التشغيلات", "returns": "مرتجعات ونواقص", "cofix": "تصحيحات الشركات", "approved": "تغييرات معتمدة", "orders": "طلباتي", "announcements": "إعلانات رسمية", "controlled": "سجل مواد مخدرة", "recv": "سجل الاستلام", "ibarc": "باركود داخلي", "reasons": "أسباب القرارات", "offer_log": "سجل العروض", "counts": "فروقات الجرد", "chain": "سلسلة الطلب", "audit": "سجل التدقيق", "holds": "حجز التشغيلات", "salesh": "تاريخ المبيعات", "sales_inv": "فواتير البيع", "trips": "رحلات التوزيع", "routes": "خطوط التوزيع", "storage": "أماكن التخزين", "templog": "سجل الحرارة", "dispatch": "أذون الصرف"}
 
 STOCK_SHEET_COLS = ["الصنف", "الكمية", "باركود", "الكود", "الشركة", "الموقع", "المرجح %", "اخر خصم %", "الصنف في القاموس", "إجمالي التكلفة", "إجمالي الكمية", "رصيد الكوته", "الحد الأدنى", "مبيعات الشهر"]
 
@@ -2071,7 +2071,7 @@ def load_my_data(f):
     links (offer->stock mapping), history (DataFrame or None), suppliers (DataFrame or
     None), settings (dict of str->value). Missing sheets or an unreadable file give
     empty parts; this never raises."""
-    out = {"links": {}, "history": None, "suppliers": None, "settings": {}, "discounts": None, "public": None, "public_src": None, "item_disc": None, "reference": None, "stock": None, "batches": None, "returns": None, "cofix": None, "approved": None, "orders": None, "announcements": None, "controlled": None, "recv": None, "ibarc": None, "reasons": None, "chain": None, "audit": None, "holds": None, "salesh": None, "sales_inv": None, "trips": None, "routes": None, "storage": None, "templog": None}
+    out = {"links": {}, "history": None, "suppliers": None, "settings": {}, "discounts": None, "public": None, "public_src": None, "item_disc": None, "reference": None, "stock": None, "batches": None, "returns": None, "cofix": None, "approved": None, "orders": None, "announcements": None, "controlled": None, "recv": None, "ibarc": None, "reasons": None, "chain": None, "audit": None, "holds": None, "salesh": None, "sales_inv": None, "trips": None, "routes": None, "storage": None, "templog": None, "dispatch": None}
     if isinstance(f, (bytes, bytearray)):
         f = io.BytesIO(f)
     try:
@@ -2177,6 +2177,10 @@ def load_my_data(f):
             tl = fix_templog(pd.read_excel(xl, MYDATA_SHEETS["templog"]))
             if not tl.empty:
                 out["templog"] = tl
+        if MYDATA_SHEETS["dispatch"] in names:
+            dp = fix_dispatch(pd.read_excel(xl, MYDATA_SHEETS["dispatch"]))
+            if not dp.empty:
+                out["dispatch"] = dp
         if MYDATA_SHEETS["holds"] in names:
             hd = fix_holds(pd.read_excel(xl, MYDATA_SHEETS["holds"]))
             if not hd.empty:
@@ -2205,7 +2209,7 @@ def load_my_data(f):
     return out
 
 
-def build_my_data(links=None, history=None, suppliers=None, settings=None, discounts=None, public=None, public_src=None, item_disc=None, reference=None, stock=None, batches=None, returns=None, cofix=None, approved=None, orders=None, announcements=None, controlled=None, recv=None, ibarc=None, reasons=None, offer_log=None, counts=None, chain=None, audit=None, holds=None, salesh=None, sales_inv=None, trips=None, routes=None, storage=None, templog=None):
+def build_my_data(links=None, history=None, suppliers=None, settings=None, discounts=None, public=None, public_src=None, item_disc=None, reference=None, stock=None, batches=None, returns=None, cofix=None, approved=None, orders=None, announcements=None, controlled=None, recv=None, ibarc=None, reasons=None, offer_log=None, counts=None, chain=None, audit=None, holds=None, salesh=None, sales_inv=None, trips=None, routes=None, storage=None, templog=None, dispatch=None):
     """Serialize the unified workbook to xlsx bytes. Empty parts become header-only
     sheets so the file always has the same five sheets."""
     links_df = links_to_df(links or {})
@@ -2258,6 +2262,7 @@ def build_my_data(links=None, history=None, suppliers=None, settings=None, disco
         fix_routes(routes).to_excel(w, sheet_name=MYDATA_SHEETS["routes"], index=False)
         fix_storage(storage).to_excel(w, sheet_name=MYDATA_SHEETS["storage"], index=False)
         fix_templog(templog).to_excel(w, sheet_name=MYDATA_SHEETS["templog"], index=False)
+        fix_dispatch(dispatch).to_excel(w, sheet_name=MYDATA_SHEETS["dispatch"], index=False)
     return b.getvalue()
 
 
@@ -4570,7 +4575,7 @@ def rep_discount_cap(settings):
     except (TypeError, ValueError):
         return 10.0
 
-BUILD_ID = "172"
+BUILD_ID = "173"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
@@ -7320,6 +7325,85 @@ def cold_stock_report(stock, storage):
         elif cold_chain_required(r["الصنف"]) is True:
             suspect.append({"الصنف": r["الصنف"], "الموقع": loc or "(فاضي)", "الكمية": r.get("الكمية", "")})
     return pd.DataFrame(in_fridge, columns=cold_cols), pd.DataFrame(suspect, columns=cold_cols)
+
+DISPATCH_COLS = ["رقم الإذن", "التاريخ", "رقم الفاتورة", "العميل", "الحالة", "المستلم", "التوقيع", "وقت التسليم", "ملاحظات"]
+DISPATCH_STATUSES = ["قيد التجهيز", "خرج للتسليم", "اتسلّم"]
+
+def fix_dispatch(df):
+    """يفضّي شيت أذون الصرف: صف من غير رقم إذن أو رقم فاتورة بيتشال، تكرار نفس الإذن بيتحتفظ بأوله،
+    الحالة واحدة من قيد التجهيز/خرج للتسليم/اتسلّم وإلا بترجع قيد التجهيز. مفيش تخمين لحالة. لا يفشل أبدا."""
+    if df is None or not hasattr(df, "columns"):
+        return pd.DataFrame(columns=DISPATCH_COLS)
+    d = df.copy()
+    d.columns = [str(c).strip() for c in d.columns]
+    for c in DISPATCH_COLS:
+        if c not in d.columns:
+            d[c] = ""
+    d = d[DISPATCH_COLS].copy()
+    for c in DISPATCH_COLS:
+        d[c] = d[c].apply(lambda v: "" if v is None else str(v).strip())
+    d = d[(d["رقم الإذن"] != "") & (d["رقم الفاتورة"] != "")]
+    d = d[~d.duplicated(subset=["رقم الإذن"], keep="first")]
+    d["الحالة"] = d["الحالة"].apply(lambda s: s if s in DISPATCH_STATUSES else "قيد التجهيز")
+    return d.reset_index(drop=True)
+
+def next_dispatch_no(disp):
+    """أول رقم إذن فاضل: أكبر رقم + 1، أو 1 لو مفيش أذون."""
+    d = fix_dispatch(disp)
+    nums = pd.to_numeric(d["رقم الإذن"], errors="coerce").dropna()
+    return int(nums.max()) + 1 if len(nums) else 1
+
+def dispatch_pick_lines(inv, inv_no):
+    """سطور التجهيز لفاتورة: الصنف والتشغيلة والكمية من سطور الفاتورة نفسها. من غير سطور يرجع جدول فاضي."""
+    d = fix_sales_inv(inv)
+    d = d[d["رقم الفاتورة"].astype(str).str.strip() == str(inv_no).strip()]
+    cols = ["الصنف", "التشغيلة", "الكمية"]
+    return d[cols].reset_index(drop=True) if len(d) else pd.DataFrame(columns=cols)
+
+def create_dispatch(disp, inv, inv_no, date_str="", notes=""):
+    """ينشئ إذن تجهيز من فاتورة موجودة. فشل مغلق: فاتورة من غير سطور يرجع (الجدول زي ما هو، 0).
+    الإذن الجديد حالته «قيد التجهيز» دايما."""
+    d = fix_dispatch(disp)
+    lines = dispatch_pick_lines(inv, inv_no)
+    if not len(lines):
+        return d, 0
+    iv = fix_sales_inv(inv)
+    iv = iv[iv["رقم الفاتورة"].astype(str).str.strip() == str(inv_no).strip()]
+    customer = str(iv.iloc[0]["العميل"] or "").strip()
+    no = next_dispatch_no(d)
+    row = {c: "" for c in DISPATCH_COLS}
+    row["رقم الإذن"] = str(no)
+    row["التاريخ"] = str(date_str or "").strip() or pd.Timestamp.now().strftime("%Y-%m-%d")
+    row["رقم الفاتورة"] = str(inv_no).strip()
+    row["العميل"] = customer
+    row["الحالة"] = "قيد التجهيز"
+    row["ملاحظات"] = str(notes or "").strip()
+    return pd.concat([d, pd.DataFrame([row], columns=DISPATCH_COLS)], ignore_index=True), no
+
+def advance_dispatch(disp, dsp_no, receiver="", signature="", when=""):
+    """يحرك إذن خطوة واحدة لقدام بس: قيد التجهيز -> خرج للتسليم -> اتسلّم.
+    الوصول لـ «اتسلّم» لازم اسم مستلم وتوقيع نصي، ووقت التسليم بيتسجل تلقائي. مفيش رجوع ولا تخطي.
+    يرجع (الجدول، اتغير؟، رسالة). لا يفشل باستثناء."""
+    d = fix_dispatch(disp)
+    idx = d.index[d["رقم الإذن"] == str(dsp_no).strip()]
+    if not len(idx):
+        return d, False, "الإذن مش موجود"
+    i = idx[0]
+    cur = d.at[i, "الحالة"]
+    if cur == "اتسلّم":
+        return d, False, "الإذن اتسلّم خلاص"
+    if cur == "قيد التجهيز":
+        d.at[i, "الحالة"] = "خرج للتسليم"
+        return d, True, "اتسجل خروج للتسليم"
+    r = str(receiver or "").strip()
+    s = str(signature or "").strip()
+    if not r or not s:
+        return d, False, "تسجيل التسليم محتاج اسم المستلم والتوقيع النصي"
+    d.at[i, "الحالة"] = "اتسلّم"
+    d.at[i, "المستلم"] = r
+    d.at[i, "التوقيع"] = s
+    d.at[i, "وقت التسليم"] = str(when or "").strip() or pd.Timestamp.now().strftime("%Y-%m-%d %H:%M")
+    return d, True, "اتسجل التسليم"
 
 def _inv_amounts(inv):
     """سطور فواتير البيع بإجمالي وربح كل سطر. الصافي = الكمية × السعر بعد الخصم.
