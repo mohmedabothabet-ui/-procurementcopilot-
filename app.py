@@ -181,6 +181,11 @@ _TIPS = {
 
 # v166: hover (desktop) / long-press (touch) explanations on every input field
 _FTIPS = {
+ "اختار إذن مسلّم": "المرتجع بيتسجل بس من إذن صرف وصل لحالة اتسلّم. اختار الإذن اللي العميل رجّع منه.",
+ "الكمية المرتجعة": "إجمالي الكمية اللي رجعت من العميل. لازم تساوي صالح + تالف وميتعدّيش المتبقي من الإذن.",
+ "صالح يرجع للمخزون": "الكمية السليمة اللي هترجع تتباع تاني. بتتضاف لشيت المخزون تلقائي لو الصنف موجود فيه.",
+ "تالف (فاقد)": "الكمية التالفة اللي مش هتنفع للبيع. قيمتها بتحسب من تكلفة الوحدة المسجلة في الفاتورة.",
+ "سبب المرتجع": "ليه العميل رجّع الصنف: رفض استلام، تالف، قرب انتهاء، زيادة. حقل إجباري.",
  "اختار الرحلة": "اختار رحلة محفوظة من سجل الرحلات. التعيين بيتحفظ على الرحلة نفسها.",
  "اسم المستلم": "اسم اللي استلم الطلب فعلا. بيتسجل مع وقت التسليم في إذن الصرف.",
  "التوقيع النصي (المستلم يكتب اسمه بنفسه)": "المستلم يكتب اسمه بنفسه كإثبات استلام. ميرضاش يتسجل التسليم من غيره.",
@@ -456,7 +461,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 174 - جدولة المندوبين والعربيات على الرحلات"
+_VB_TXT = "✨ نسخة 175 - مرتجعات العملاء والفاقد من أذون التسليم"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -1074,6 +1079,7 @@ def _mydata_fp():
            _ln(st.session_state.get("mydata_storage")),
            _ln(st.session_state.get("mydata_templog")),
            _ln(st.session_state.get("mydata_dispatch")),
+           _ln(st.session_state.get("mydata_custret")),
            _ln(st.session_state.get("mydata_audit")),
             repr(sorted((st.session_state.get("mydata_settings") or {}).items())),
             repr((st.session_state.get("obuyer_in") or st.session_state.get("buyer_in") or "",
@@ -1137,6 +1143,7 @@ def _mydata_dl_bytes():
             storage=st.session_state.get("mydata_storage"),
             templog=st.session_state.get("mydata_templog"),
             dispatch=st.session_state.get("mydata_dispatch"),
+            custret=st.session_state.get("mydata_custret"),
             settings=_settings_out())
         st.session_state["mydata_dl_fp"] = _fp
     return st.session_state["mydata_dl_bytes"]
@@ -1149,7 +1156,7 @@ def _merge_md(md):
                       ("reference", True), ("stock", False), ("batches", False), ("returns", False),
                       ("cofix", False), ("approved", False), ("orders", False), ("announcements", False),
                       ("controlled", False), ("recv", False), ("ibarc", False), ("reasons", False),
-                      ("offer_log", False), ("counts", False), ("chain", False), ("audit", False), ("holds", False), ("salesh", False), ("sales_inv", False), ("trips", False), ("routes", False), ("storage", False), ("templog", False), ("dispatch", False)):
+                      ("offer_log", False), ("counts", False), ("chain", False), ("audit", False), ("holds", False), ("salesh", False), ("sales_inv", False), ("trips", False), ("routes", False), ("storage", False), ("templog", False), ("dispatch", False), ("custret", False)):
         st.session_state["mydata_" + _k] = md.get(_k)
         if _salt:
             st.session_state["md_salt"] = st.session_state.get("md_salt", 0) + 1
@@ -1230,6 +1237,11 @@ _save_reminder(_page)
 _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _CHANGELOG = [
+    ("175", "مرتجعات العملاء والفاقد من أذون التسليم", [
+        "↩️ تسجيل مرتجع عميل من إذن صرف اتسلّم: تختار الإذن والصنف والكمية، وتقسّمها صالح يرجع للمخزون أو تالف (فاقد)",
+        "📦 الكمية الصالحة بترجع للمخزون تلقائي لو الصنف موجود في شيت المخزون، وقيمة الفاقد بتحسب من تكلفة الوحدة المسجلة",
+        "🔒 فشل مغلق: المرتجع ميعدّيش الكمية المصروفة، والسبب إجباري، وسطر من غير تكلفة مسجلة قيمة فاقده بتفضل فاضية مش صفر",
+    ]),
     ("174", "جدولة المندوبين والعربيات على الرحلات", [
         "🧑‍✈️ تعيين كل رحلة محفوظة لمندوب ووسيلة نقل من اللي عرّفتهم في الإعدادات، من صفحة التوزيع",
         "📊 جدولة كل مندوب وكل وسيلة نقل: عدد الرحلات وإجمالي الكيلومترات وإجمالي التكاليف وصافي الربح",
@@ -4680,6 +4692,72 @@ if _page == "dist":
     else:
         st.info("مفيش أذون صرف لسه.")
 
+    st.subheader("↩️ مرتجع عميل من إذن مسلّم")
+    st.caption("العميل رجّعلك حاجة من إذن اتسلّم؟ سجّلها هنا: اختار الإذن والصنف والكمية، وقسّمها صالح يرجع للمخزون أو تالف (فاقد). الصالح بيرجع للمخزون تلقائي لو الصنف موجود في شيت المخزون، وقيمة الفاقد بتحسب من تكلفة الوحدة المسجلة. بيتحفظ في ملف بياناتي المحدّث.")
+    _dp_r = fix_dispatch(st.session_state.get("mydata_dispatch"))
+    _done_r = _dp_r[_dp_r["الحالة"] == "اتسلّم"] if not _dp_r.empty else _dp_r
+    if _done_r.empty:
+        st.info("مفيش أذون مسلّمة لسه — المرتجع بيتسجل بس من إذن وصل لحالة اتسلّم.")
+    else:
+        _inv_r2 = fix_sales_inv(st.session_state.get("mydata_sales_inv"))
+        _cr_now = st.session_state.get("mydata_custret")
+        _opts_r = [str(x) for x in _done_r["رقم الإذن"]]
+        _dsp_r = st.selectbox("اختار إذن مسلّم", _opts_r, key="custret_dsp",
+                              format_func=lambda x: f"إذن {x} — فاتورة {_done_r[_done_r['رقم الإذن'] == x].iloc[0]['رقم الفاتورة']} ({_done_r[_done_r['رقم الإذن'] == x].iloc[0]['العميل']})")
+        _rl = returnable_lines(_inv_r2, _dp_r, _cr_now, _dsp_r)
+        if _rl.empty:
+            st.info("الإذن ده مفيهوش سطور قابلة للارتجاع (اترجعت كلها قبل كده).")
+        else:
+            st.caption("المتبقي القابل للارتجاع من الإذن ده:")
+            st.table(_rl[["الصنف", "التشغيلة", "الكمية المصروفة", "المرتجع قبل كده", "المتبقي"]])
+            with st.form("custret_add_form", clear_on_submit=True):
+                _rit = st.selectbox("الصنف", range(len(_rl)), key="custret_item",
+                                    format_func=lambda i: f"{_rl.iloc[i]['الصنف']}" + (f" (تشغيلة {_rl.iloc[i]['التشغيلة']})" if str(_rl.iloc[i]['التشغيلة']).strip() else "") + f" — متبقي {_rl.iloc[i]['المتبقي']:g}")
+                _rq = st.number_input("الكمية المرتجعة", min_value=0.0, value=0.0, step=1.0, key="custret_qty")
+                _rc1, _rc2 = st.columns(2)
+                _rg = _rc1.number_input("صالح يرجع للمخزون", min_value=0.0, value=0.0, step=1.0, key="custret_good")
+                _rb = _rc2.number_input("تالف (فاقد)", min_value=0.0, value=0.0, step=1.0, key="custret_bad")
+                _rr = st.text_input("سبب المرتجع", key="custret_reason")
+                _rgo = st.form_submit_button("↩️ سجّل المرتجع", use_container_width=True, type="primary")
+            if _rgo:
+                _ln_r = _rl.iloc[int(_rit)]
+                _newr, _rno, _rerrs = create_custreturn(_cr_now, _inv_r2, _dp_r, _dsp_r,
+                    [{"الصنف": _ln_r["الصنف"], "التشغيلة": _ln_r["التشغيلة"], "الكمية": float(_rq),
+                      "صالح": float(_rg), "تالف": float(_rb), "السبب": _rr}])
+                if _rerrs:
+                    st.warning("، ".join(_rerrs))
+                else:
+                    st.session_state["mydata_custret"] = _newr
+                    _msg_r = f"اتسجل مرتجع رقم {_rno}."
+                    if float(_rg) > 0:
+                        _stk_r = st.session_state.get("mydata_stock")
+                        _ns, _added = apply_return_to_stock(_stk_r, _ln_r["الصنف"], _ln_r["التشغيلة"], float(_rg))
+                        if _added:
+                            st.session_state["mydata_stock"] = _ns
+                            _msg_r += f" الكمية الصالحة ({float(_rg):g}) رجعت للمخزون."
+                        else:
+                            _msg_r += " الكمية الصالحة مترجعتش للمخزون: الصنف مش موجود في شيت المخزون أو كميته الحالية مش مسجلة."
+                    _row_r = _newr[_newr["رقم المرتجع"] == str(_rno)].iloc[0]
+                    if float(_rb) > 0:
+                        _lv = _row_r["قيمة الفاقد"]
+                        _msg_r += f" قيمة الفاقد: {float(_lv):,.2f} ج.م." if pd.notna(_lv) else " قيمة الفاقد مش محسوبة: تكلفة الوحدة مش مسجلة في الفاتورة."
+                    st.success(_msg_r)
+                    st.rerun()
+    _cr_show = fix_custreturns(st.session_state.get("mydata_custret"))
+    if not _cr_show.empty:
+        st.markdown("**سجل مرتجعات العملاء:**")
+        st.table(_cr_show)
+        _bad_rows = _cr_show[_cr_show["تالف (فاقد)"].fillna(0) > 0]
+        if not _bad_rows.empty:
+            _lv_known = _bad_rows["قيمة الفاقد"].dropna()
+            _lv_unknown = int(_bad_rows["قيمة الفاقد"].isna().sum())
+            _cap = f"إجمالي قيمة الفاقد المحسوبة: {float(_lv_known.sum()):,.2f} ج.م"
+            if _lv_unknown:
+                _cap += f" — وفيه {_lv_unknown} سطر تالف من غير تكلفة مسجلة، قيمتهم مش محسوبة (فشل مغلق)."
+            else:
+                _cap += "."
+            st.caption(_cap)
+
     st.subheader("📈 تقارير البيع")
     st.caption("أرقام مجمعة من فواتير البيع المسجلة عندك بس. مفيش تخمين: السطر اللي مالوش تكلفة مسجلة مش بيتدخل في الربح خالص.")
     _inv_r = fix_sales_inv(st.session_state.get("mydata_sales_inv"))
@@ -4929,4 +5007,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 174 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 175 · Streamlit {st.__version__}")

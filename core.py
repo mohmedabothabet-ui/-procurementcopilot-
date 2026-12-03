@@ -1452,7 +1452,7 @@ def read_excel_smart(f, fields):
 
 # ---------------- unified user data file (بياناتي.xlsx) ----------------
 
-MYDATA_SHEETS = {"links": "روابط", "history": "سجل الأسعار", "suppliers": "الموردين", "settings": "إعدادات", "discounts": "خصومات الأصناف", "public": "أسعار الجمهور", "public_src": "مصدر الأسعار", "item_disc": "أساسي الأصناف", "reference": "أسعار فارما أوفرسيز", "stock": "المخزون", "batches": "التشغيلات", "returns": "مرتجعات ونواقص", "cofix": "تصحيحات الشركات", "approved": "تغييرات معتمدة", "orders": "طلباتي", "announcements": "إعلانات رسمية", "controlled": "سجل مواد مخدرة", "recv": "سجل الاستلام", "ibarc": "باركود داخلي", "reasons": "أسباب القرارات", "offer_log": "سجل العروض", "counts": "فروقات الجرد", "chain": "سلسلة الطلب", "audit": "سجل التدقيق", "holds": "حجز التشغيلات", "salesh": "تاريخ المبيعات", "sales_inv": "فواتير البيع", "trips": "رحلات التوزيع", "routes": "خطوط التوزيع", "storage": "أماكن التخزين", "templog": "سجل الحرارة", "dispatch": "أذون الصرف"}
+MYDATA_SHEETS = {"links": "روابط", "history": "سجل الأسعار", "suppliers": "الموردين", "settings": "إعدادات", "discounts": "خصومات الأصناف", "public": "أسعار الجمهور", "public_src": "مصدر الأسعار", "item_disc": "أساسي الأصناف", "reference": "أسعار فارما أوفرسيز", "stock": "المخزون", "batches": "التشغيلات", "returns": "مرتجعات ونواقص", "cofix": "تصحيحات الشركات", "approved": "تغييرات معتمدة", "orders": "طلباتي", "announcements": "إعلانات رسمية", "controlled": "سجل مواد مخدرة", "recv": "سجل الاستلام", "ibarc": "باركود داخلي", "reasons": "أسباب القرارات", "offer_log": "سجل العروض", "counts": "فروقات الجرد", "chain": "سلسلة الطلب", "audit": "سجل التدقيق", "holds": "حجز التشغيلات", "salesh": "تاريخ المبيعات", "sales_inv": "فواتير البيع", "trips": "رحلات التوزيع", "routes": "خطوط التوزيع", "storage": "أماكن التخزين", "templog": "سجل الحرارة", "dispatch": "أذون الصرف", "custret": "مرتجعات العملاء"}
 
 STOCK_SHEET_COLS = ["الصنف", "الكمية", "باركود", "الكود", "الشركة", "الموقع", "المرجح %", "اخر خصم %", "الصنف في القاموس", "إجمالي التكلفة", "إجمالي الكمية", "رصيد الكوته", "الحد الأدنى", "مبيعات الشهر"]
 
@@ -2181,6 +2181,10 @@ def load_my_data(f):
             dp = fix_dispatch(pd.read_excel(xl, MYDATA_SHEETS["dispatch"]))
             if not dp.empty:
                 out["dispatch"] = dp
+        if MYDATA_SHEETS["custret"] in names:
+            crd = fix_custreturns(pd.read_excel(xl, MYDATA_SHEETS["custret"]))
+            if not crd.empty:
+                out["custret"] = crd
         if MYDATA_SHEETS["holds"] in names:
             hd = fix_holds(pd.read_excel(xl, MYDATA_SHEETS["holds"]))
             if not hd.empty:
@@ -2209,7 +2213,7 @@ def load_my_data(f):
     return out
 
 
-def build_my_data(links=None, history=None, suppliers=None, settings=None, discounts=None, public=None, public_src=None, item_disc=None, reference=None, stock=None, batches=None, returns=None, cofix=None, approved=None, orders=None, announcements=None, controlled=None, recv=None, ibarc=None, reasons=None, offer_log=None, counts=None, chain=None, audit=None, holds=None, salesh=None, sales_inv=None, trips=None, routes=None, storage=None, templog=None, dispatch=None):
+def build_my_data(links=None, history=None, suppliers=None, settings=None, discounts=None, public=None, public_src=None, item_disc=None, reference=None, stock=None, batches=None, returns=None, cofix=None, approved=None, orders=None, announcements=None, controlled=None, recv=None, ibarc=None, reasons=None, offer_log=None, counts=None, chain=None, audit=None, holds=None, salesh=None, sales_inv=None, trips=None, routes=None, storage=None, templog=None, dispatch=None, custret=None):
     """Serialize the unified workbook to xlsx bytes. Empty parts become header-only
     sheets so the file always has the same five sheets."""
     links_df = links_to_df(links or {})
@@ -2263,6 +2267,7 @@ def build_my_data(links=None, history=None, suppliers=None, settings=None, disco
         fix_storage(storage).to_excel(w, sheet_name=MYDATA_SHEETS["storage"], index=False)
         fix_templog(templog).to_excel(w, sheet_name=MYDATA_SHEETS["templog"], index=False)
         fix_dispatch(dispatch).to_excel(w, sheet_name=MYDATA_SHEETS["dispatch"], index=False)
+        fix_custreturns(custret).to_excel(w, sheet_name=MYDATA_SHEETS["custret"], index=False)
     return b.getvalue()
 
 
@@ -4575,7 +4580,7 @@ def rep_discount_cap(settings):
     except (TypeError, ValueError):
         return 10.0
 
-BUILD_ID = "174"
+BUILD_ID = "175"
 _SEEN_OPS = []   # آخر معرّفات عمليات حفظ (حماية من الحفظ المكرر)
 
 def new_op_id():
@@ -7506,3 +7511,158 @@ def sales_totals(inv, day=None):
     prof = None if no_cost == len(d) else float(d["_ربح"].sum(min_count=1))
     return int(d["رقم الفاتورة"].nunique()), float(d["_صافي"].sum()), prof, no_cost
 
+
+# ---------------- مرتجعات العملاء والفاقد (v175) ----------------
+
+CUSTRET_COLS = ["رقم المرتجع", "التاريخ", "رقم الإذن", "رقم الفاتورة", "العميل", "الصنف", "التشغيلة",
+                "الكمية المرتجعة", "صالح يرجع للمخزون", "تالف (فاقد)", "السبب", "تكلفة الوحدة", "قيمة الفاقد"]
+
+def fix_custreturns(df):
+    """يفضّي شيت مرتجعات العملاء: صف من غير رقم مرتجع أو إذن أو صنف بيتشال، الكميات بتتقري رقم،
+    الصالح + التالف لازم يساوا الكمية المرتجعة وإلا الصف بيتشال (مفيش تخمين للتقسيم). لا يفشل أبدا."""
+    if df is None or not hasattr(df, "columns"):
+        return pd.DataFrame(columns=CUSTRET_COLS)
+    d = df.copy()
+    d.columns = [str(c).strip() for c in d.columns]
+    for c in CUSTRET_COLS:
+        if c not in d.columns:
+            d[c] = ""
+    d = d[CUSTRET_COLS].copy()
+    for c in ("رقم المرتجع", "التاريخ", "رقم الإذن", "رقم الفاتورة", "العميل", "الصنف", "التشغيلة", "السبب"):
+        d[c] = d[c].apply(lambda v: "" if v is None else str(v).strip()).replace({"nan": "", "None": "", "NaT": ""})
+    for c in ("الكمية المرتجعة", "صالح يرجع للمخزون", "تالف (فاقد)", "تكلفة الوحدة", "قيمة الفاقد"):
+        d[c] = _pn(d[c], errors="coerce")
+    d = d[(d["رقم المرتجع"] != "") & (d["رقم الإذن"] != "") & (d["الصنف"] != "")]
+    d = d[d["الكمية المرتجعة"].fillna(0) > 0]
+    _good = d["صالح يرجع للمخزون"].fillna(0)
+    _bad = d["تالف (فاقد)"].fillna(0)
+    d = d[(_good + _bad - d["الكمية المرتجعة"]).abs() < 0.001]
+    d = d[~d.duplicated(subset=["رقم المرتجع", "الصنف", "التشغيلة"], keep="first")]
+    return d.reset_index(drop=True)
+
+def next_custret_no(cre):
+    """أول رقم مرتجع فاضل: أكبر رقم + 1، أو 1 لو مفيش مرتجعات."""
+    d = fix_custreturns(cre)
+    nums = pd.to_numeric(d["رقم المرتجع"], errors="coerce").dropna()
+    return int(nums.max()) + 1 if len(nums) else 1
+
+def returnable_lines(inv, disp, cre, dsp_no):
+    """السطور القابلة للارتجاع من إذن اتسلّم: سطور فاتورته ناقص اللي اترجع قبل كده لنفس الإذن.
+    يرجع جدول: الصنف، التشغيلة، الكمية المصروفة، المرتجع قبل كده، المتبقي، التكلفة.
+    فشل مغلق: إذن مش موجود أو مش مسلّم أو مفيهوش سطور يرجع جدول فاضي."""
+    cols = ["الصنف", "التشغيلة", "الكمية المصروفة", "المرتجع قبل كده", "المتبقي", "التكلفة"]
+    out0 = pd.DataFrame(columns=cols)
+    d = fix_dispatch(disp)
+    row = d[d["رقم الإذن"] == str(dsp_no).strip()]
+    if row.empty or str(row.iloc[0]["الحالة"]).strip() != "اتسلّم":
+        return out0
+    inv_no = str(row.iloc[0]["رقم الفاتورة"]).strip()
+    iv = fix_sales_inv(inv)
+    iv = iv[iv["رقم الفاتورة"].astype(str).str.strip() == inv_no]
+    if iv.empty:
+        return out0
+    cr = fix_custreturns(cre)
+    cr = cr[cr["رقم الإذن"] == str(dsp_no).strip()]
+    ret = cr.groupby(["الصنف", "التشغيلة"])["الكمية المرتجعة"].sum() if not cr.empty else None
+    lines = []
+    for _, r in iv.iterrows():
+        key = (str(r["الصنف"]).strip(), str(r["التشغيلة"]).strip())
+        already = float(ret.get(key, 0.0)) if ret is not None else 0.0
+        remain = float(r["الكمية"]) - already
+        if remain > 0:
+            lines.append({"الصنف": key[0], "التشغيلة": key[1], "الكمية المصروفة": float(r["الكمية"]),
+                          "المرتجع قبل كده": already, "المتبقي": remain,
+                          "التكلفة": (float(r["التكلفة"]) if pd.notna(r["التكلفة"]) else None)})
+    return pd.DataFrame(lines, columns=cols) if lines else out0
+
+def create_custreturn(cre, inv, disp, dsp_no, lines, date_str=""):
+    """يسجل مرتجع عميل من إذن اتسلّم. lines: قائمة قواميس {الصنف، التشغيلة، الكمية، صالح، تالف، السبب}.
+    فشل مغلق: الإذن لازم يكون موجود ومتسلّم، كل سطر لازم صنف موجود في المتبقي وكمية أكبر من صفر
+    وصالح+تالف = الكمية ولا يتعدى المتبقي، والسبب إجباري. أي غلطة بترجع كل الأخطاء ومبيتسجلش حاجة.
+    قيمة الفاقد = تالف × تكلفة الوحدة، ولو التكلفة مش مسجلة بتفضل فاضية (مش صفر). لا يفشل باستثناء.
+    يرجع (الجدول الجديد، رقم المرتجع أو 0، قائمة أخطاء)."""
+    errs = []
+    d0 = fix_custreturns(cre)
+    dd = fix_dispatch(disp)
+    row = dd[dd["رقم الإذن"] == str(dsp_no).strip()]
+    if row.empty:
+        return d0, 0, ["الإذن مش موجود"]
+    if str(row.iloc[0]["الحالة"]).strip() != "اتسلّم":
+        return d0, 0, ["المرتجع بيتسجل بس من إذن اتسلّم"]
+    avail = returnable_lines(inv, disp, cre, dsp_no)
+    if not isinstance(lines, (list, tuple)) or not len(lines):
+        return d0, 0, ["مفيش سطور مرتجع"]
+    no = next_custret_no(d0)
+    new_rows = []
+    for ln in lines:
+        item = str((ln or {}).get("الصنف") or "").strip()
+        batch = str((ln or {}).get("التشغيلة") or "").strip()
+        reason = str((ln or {}).get("السبب") or "").strip()
+        try:
+            qty = float((ln or {}).get("الكمية") or 0)
+            good = float((ln or {}).get("صالح") or 0)
+            bad = float((ln or {}).get("تالف") or 0)
+        except (TypeError, ValueError):
+            errs.append(f"كمية مش مفهومة للصنف {item or '؟'}")
+            continue
+        if not reason:
+            errs.append(f"اكتب سبب المرتجع للصنف {item or '؟'}")
+            continue
+        if qty <= 0:
+            errs.append(f"الكمية المرتجعة لازم تكون أكبر من صفر ({item})")
+            continue
+        if good < 0 or bad < 0 or abs(good + bad - qty) > 0.001:
+            errs.append(f"صالح + تالف لازم يساوا الكمية المرتجعة بالظبط ({item})")
+            continue
+        m = avail[(avail["الصنف"] == item) & (avail["التشغيلة"] == batch)]
+        if m.empty:
+            errs.append(f"{item} مش من سطور الإذن ده أو اترجع كله قبل كده")
+            continue
+        remain = float(m.iloc[0]["المتبقي"])
+        if qty > remain + 0.001:
+            errs.append(f"المرتجع من {item} أكبر من المتبقي ({remain:g})")
+            continue
+        cost = m.iloc[0]["التكلفة"]
+        new_rows.append({"رقم المرتجع": str(no), "التاريخ": str(date_str or "").strip() or pd.Timestamp.now().strftime("%Y-%m-%d"),
+                         "رقم الإذن": str(dsp_no).strip(), "رقم الفاتورة": str(row.iloc[0]["رقم الفاتورة"]).strip(),
+                         "العميل": str(row.iloc[0]["العميل"]).strip(), "الصنف": item, "التشغيلة": batch,
+                         "الكمية المرتجعة": qty, "صالح يرجع للمخزون": good, "تالف (فاقد)": bad,
+                         "السبب": reason, "تكلفة الوحدة": (float(cost) if cost is not None and pd.notna(cost) else None),
+                         "قيمة الفاقد": (round(bad * float(cost), 4) if bad > 0 and cost is not None and pd.notna(cost) else None)})
+    if errs:
+        return d0, 0, errs
+    out = pd.concat([d0, pd.DataFrame(new_rows, columns=CUSTRET_COLS)], ignore_index=True)
+    return fix_custreturns(out), no, []
+
+def apply_return_to_stock(stock, item, batch, qty):
+    """يرجّع كمية صالحة للمخزون: بيدور على الصنف بالاسم المتطابق (وبالتشغيلة لو الشيت فيه تشغيلة
+    وهي متطابقة) ويزود الكمية. فشل مغلق: مفيش صف مطابق يرجع (الجدول زي ما هو، False) ومش بيضيف صف جديد.
+    يرجع (الجدول، اتضاف؟). لا يفشل باستثناء."""
+    try:
+        q = float(qty)
+    except (TypeError, ValueError):
+        return stock, False
+    if stock is None or not hasattr(stock, "columns") or stock.empty or q <= 0:
+        return stock, False
+    if "الصنف" not in stock.columns or "الكمية" not in stock.columns:
+        return stock, False
+    s = stock.copy()
+    it = norm(item)
+    mask = s["الصنف"].apply(lambda v: norm(v) == it)
+    if batch and "التشغيلة" in s.columns and any(str(x).strip() for x in s["التشغيلة"]):
+        bmask = s["التشغيلة"].apply(lambda v: str(v).strip() == str(batch).strip())
+        if bmask.any():
+            mask = mask & bmask
+    idx = s.index[mask]
+    if not len(idx):
+        return stock, False
+    i = idx[0]
+    cur = _pn(pd.Series([s.at[i, "الكمية"]]), errors="coerce").iloc[0]
+    if pd.isna(cur):
+        return stock, False
+    s.at[i, "الكمية"] = cur + q
+    if "إجمالي الكمية" in s.columns:
+        tq = _pn(pd.Series([s.at[i, "إجمالي الكمية"]]), errors="coerce").iloc[0]
+        if pd.notna(tq):
+            s.at[i, "إجمالي الكمية"] = tq + q
+    return s, True
