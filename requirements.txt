@@ -6,3 +6,4 @@ pytesseract
 Pillow
 xlsxwriter
 xlrd>=2.0.1
+pyarrow

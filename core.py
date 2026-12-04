@@ -2289,6 +2289,85 @@ SAVE_SAFE_B64 = int(8.8 * 1024 * 1024)
 SAVE_HARD_B64 = int(9.2 * 1024 * 1024)
 OFFERS_ARCH_MIN_ROWS = 1000
 
+# ---------------- v187: نقل سحابي مضغوط (حزمة) ----------------
+PACK_MAGIC = "PAK1:"
+
+def _need_parquet():
+    import pyarrow  # noqa: F401
+    return True
+
+def pack_frames(frames):
+    """يضغط إطارات بياناتي في حزمة واحدة: zip فيه parquet لكل ورقة + meta.json.
+    بيرفع استثناء لو فشل، عشان الحفظ يوقف (فشل مغلق) مش يكتب نسخة ناقصة."""
+    import zipfile as _zf, json as _js, io as _io
+    _need_parquet()
+    buf = _io.BytesIO()
+    meta = {"v": 1, "frames": {}}
+    with _zf.ZipFile(buf, "w", _zf.ZIP_DEFLATED, compresslevel=6) as z:
+        for k, v in (frames or {}).items():
+            if v is None:
+                continue
+            if not isinstance(v, (pd.DataFrame, dict)) and hasattr(v, "materialize"):
+                try:
+                    v = v.materialize()
+                except Exception:
+                    continue
+            if isinstance(v, pd.DataFrame):
+                if len(v) == 0 and len(v.columns) == 0:
+                    continue
+                b = _io.BytesIO()
+                v.to_parquet(b, index=False, compression="zstd")
+                z.writestr(k + ".parquet", b.getvalue())
+                meta["frames"][k] = {"kind": "df", "rows": int(len(v)),
+                                     "cols": [str(c) for c in v.columns],
+                                     "dtypes": [str(t) for t in v.dtypes]}
+            elif isinstance(v, dict):
+                meta["frames"][k] = {"kind": "dict",
+                                     "value": {str(x): (None if y is None else str(y)) for x, y in v.items()}}
+            else:
+                meta["frames"][k] = {"kind": "json", "value": v}
+        z.writestr("meta.json", _js.dumps(meta, ensure_ascii=False))
+    return buf.getvalue()
+
+def unpack_frames(pack):
+    """يفك الحزمة ويرجّع dict الإطارات بنفس الأنواع. بيرفع استثناء لو الحزمة مش سليمة."""
+    import zipfile as _zf, json as _js, io as _io
+    out = {}
+    with _zf.ZipFile(_io.BytesIO(pack)) as z:
+        meta = _js.loads(z.read("meta.json").decode("utf-8"))
+        for k, info in (meta.get("frames") or {}).items():
+            kind = info.get("kind")
+            if kind == "df":
+                df = pd.read_parquet(_io.BytesIO(z.read(k + ".parquet")))
+                for col, dt in zip(list(df.columns), info.get("dtypes") or []):
+                    try:
+                        df[col] = df[col].astype(dt)
+                    except Exception:
+                        pass
+                out[k] = df
+            elif kind == "dict":
+                out[k] = dict(info.get("value") or {})
+            else:
+                out[k] = info.get("value")
+    return out
+
+def payload_kind(data):
+    """نوع اللي محفوظ في الحساب: حزمة (v187) أو إكسيل base64 (نسخ قديمة)."""
+    if not data:
+        return "bad"
+    return "pack" if str(data).startswith(PACK_MAGIC) else "xlsx"
+
+def payload_row_count(data):
+    """عدد صفوف الحمولة المحفوظة (حزمة أو إكسيل) — يستخدمه فتح الحفظ والتقارير."""
+    import base64 as _b, io as _io
+    if payload_kind(data) == "pack":
+        fr = unpack_frames(_b.b64decode(str(data)[len(PACK_MAGIC):], validate=True))
+        return sum(len(v) for v in fr.values() if isinstance(v, pd.DataFrame))
+    raw = _b.b64decode(str(data), validate=True)
+    sh = pd.read_excel(_io.BytesIO(raw), sheet_name=None, dtype=str)
+    return sum(len(v) for v in sh.values())
+
+
 def payload_b64_len(nbytes):
     """طول الـ base64 اللي هيتبعت للسحابة مقابل حجم الملف بالبايت."""
     try:
@@ -4781,19 +4860,30 @@ def save_gate(data_b64, prev_rows=None):
     """بوابة قبل أي كتابة سحابية: الملف يتفك، يتقرأ، فيه ورقة مخزون سليمة، ومش أصغر بكتير من اللي قبله.
     يرجّع (ok, سبب عربي). مبيعدّلش حاجة."""
     import base64 as _b, io as _io
-    try:
-        raw = _b.b64decode(data_b64, validate=True)
-    except Exception:
-        return False, "الحفظ اتمنع: الملف مش بصيغة سليمة."
-    if len(raw) < 100 or raw[:2] != b"PK":
-        return False, "الحفظ اتمنع: مش ملف إكسيل صالح."
-    try:
-        sh = pd.read_excel(_io.BytesIO(raw), sheet_name=None, dtype=str)
-    except Exception:
-        return False, "الحفظ اتمنع: الملف مش بيتقرأ."
-    if not sh:
-        return False, "الحفظ اتمنع: الملف من غير أوراق."
-    n = sum(len(v) for v in sh.values())
+    if payload_kind(data_b64) == "pack":
+        try:
+            fr = unpack_frames(_b.b64decode(str(data_b64)[len(PACK_MAGIC):], validate=True))
+        except Exception:
+            return False, "الحفظ اتمنع: الحزمة مش سليمة."
+        if not fr:
+            return False, "الحفظ اتمنع: الحزمة من غير أوراق."
+        n = sum(len(v) for v in fr.values() if isinstance(v, pd.DataFrame))
+        if n <= 0:
+            return False, "الحفظ اتمنع: الحزمة مفيهاش صفوف."
+    else:
+        try:
+            raw = _b.b64decode(data_b64, validate=True)
+        except Exception:
+            return False, "الحفظ اتمنع: الملف مش بصيغة سليمة."
+        if len(raw) < 100 or raw[:2] != b"PK":
+            return False, "الحفظ اتمنع: مش ملف إكسيل صالح."
+        try:
+            sh = pd.read_excel(_io.BytesIO(raw), sheet_name=None, dtype=str)
+        except Exception:
+            return False, "الحفظ اتمنع: الملف مش بيتقرأ."
+        if not sh:
+            return False, "الحفظ اتمنع: الملف من غير أوراق."
+        n = sum(len(v) for v in sh.values())
     if prev_rows and prev_rows >= 20 and n < prev_rows * 0.5:
         return False, "الحفظ اتمنع: الملف الجديد أصغر من نصف القديم (%d صف مقابل %d). لو ده مقصود، نزّل نسخة احتياطية الأول." % (n, prev_rows)
     return True, None

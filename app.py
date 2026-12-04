@@ -465,7 +465,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 186 - عروض الموردين بتتحفظ في حسابك"
+_VB_TXT = "✨ نسخة 187 - حفظ أخف وبيوصل كامل"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -1114,11 +1114,9 @@ def _settings_out():
     out["buyer"] = st.session_state.get("obuyer_in", st.session_state.get("buyer_in", out.get("buyer", "")))
     return out
 
-def _mydata_dl_bytes():
-    """يبني/يكاشن بايتات بياناتي.xlsx المحدّث على البصمة الحالية."""
-    _fp = _mydata_fp()
-    if st.session_state.get("mydata_dl_fp") != _fp:
-        st.session_state["mydata_dl_bytes"] = build_my_data(
+def _mydata_frames():
+    """كل إطارات بياناتي في dict واحد: مصدر واحد لبناء الإكسيل وللحزمة السحابية (v187)."""
+    return dict(
             links=st.session_state.get("manual_map"),
             history=_md_lazy("history"),
             suppliers=st.session_state.get("mydata_suppliers"),
@@ -1154,6 +1152,12 @@ def _mydata_dl_bytes():
             qrel=st.session_state.get("mydata_qrel"),
             offers_arch=st.session_state.get("mydata_offers_arch"),
             settings=_settings_out())
+
+def _mydata_dl_bytes():
+    """يبني/يكاشن بايتات بياناتي.xlsx المحدّث على البصمة الحالية."""
+    _fp = _mydata_fp()
+    if st.session_state.get("mydata_dl_fp") != _fp:
+        st.session_state["mydata_dl_bytes"] = build_my_data(**_mydata_frames())
         st.session_state["mydata_dl_fp"] = _fp
     return st.session_state["mydata_dl_bytes"]
 
@@ -1173,9 +1177,16 @@ def _cloud_payload():
     الملف لو قرب من حد السيرفر، بيقصّر أرشيف العروض من الأقدم (وبيرجّع ملاحظة توضّح كده)،
     ولو لسه كبير بيرجّع خطأ بدل ما يبعت طلب هيفشل. بيرجّع (b64 أو None, ملاحظة, خطأ)."""
     import base64 as _b64c
+    _note = ""
+    # v187: الحزمة المضغوطة الأول — نفس المحتوى، حجم أقل بكتير، ومن غير أي قص
+    try:
+        _pk = pack_frames(_mydata_frames())
+        if _pk and (payload_b64_len(len(_pk)) + len(PACK_MAGIC)) <= SAVE_SAFE_B64:
+            return PACK_MAGIC + _b64c.b64encode(_pk).decode("ascii"), _note, None
+    except Exception:
+        pass
     _b = _mydata_dl_bytes()
     _n = payload_b64_len(len(_b))
-    _note = ""
     if _n > SAVE_SAFE_B64:
         _arch = st.session_state.get("mydata_offers_arch")
         try:
@@ -1349,6 +1360,12 @@ _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _TBL_HINT = "ℹ️ تحكم في الجدول: دوس على عنوان أي عمود للترتيب، ومن قائمة العمود اللي بتظهر: ملء العرض (Autosize)، تثبيت (Pin)، إخفاء (Hide). القائمة دي من مكتبة الجداول نفسها وبالإنجليزي ومش بتتعرب من عندنا."
 _CHANGELOG = [
+    ("187", "حفظ أخف بكتير وبيوصل كامل", [
+        "📦 بياناتك بقت بتترفع للسحابة في حزمة مضغوطة: نفس المحتوى بالحرف، وحجم أقل بأكتر من النص",
+        "🎯 أرشيف عروض الموردين بيدخل كامل من غير أي قص، ومساحة الأمان بقت أوسع بكتير",
+        "🛡️ لو الحزمة مش سليمة الحفظ بيوقف برسالة واضحة، مش بيكتب نسخة ناقصة",
+        "↩️ النسخ القديمة المحفوظة في حسابك بتتقرا عادي، مفيش حاجة اتكسرت",
+    ]),
     ("186", "عروض الموردين بتتحفظ في حسابك", [
         "📚 كل عرض مورد ترفعه بيتحفظ في أرشيفك جوه بياناتي.xlsx (ورقة «عروض الموردين»)، وبيرجع لوحده أول ما تدخل — مش محتاج ترفعه تاني",
         "🔎 شاشة العروض بقت تعرض أرشيفك المحفوظ، وزرار واحد بيحمّله في المقارنة مع بيان مصدر كل عرض وتاريخه",
@@ -1955,6 +1972,14 @@ def _render_shell(p):
 _render_shell(_page)
 
 # ---- v185: التحميل التلقائي لنسختك المحفوظة بعد الدخول (من غير أي خطوة يدوية) ----
+def _payload_bytes(_row):
+    """بايتات بياناتي.xlsx من اللي محفوظ في الحساب: حزمة v187 أو نسخة قديمة base64."""
+    import base64 as _b64p
+    _d = (_row or {}).get("data") or ""
+    if str(_d).startswith(PACK_MAGIC):
+        return build_my_data(**unpack_frames(_b64p.b64decode(str(_d)[len(PACK_MAGIC):])))
+    return _b64p.b64decode(_d)
+
 def _cloud_autoload():
     """ينزّل آخر نسخة محفوظة في حساب المستخدم ويحمّلها في الذاكرة. يرجّع (ok, reason)."""
     import base64 as _b64c, io as _ioc
@@ -1968,7 +1993,7 @@ def _cloud_autoload():
     if not _row_ or not _row_.get("data"):
         return False, "empty"
     try:
-        _raw_ = _b64c.b64decode(_row_["data"])
+        _raw_ = _payload_bytes(_row_)
         _valid_, _verr_ = validate_mydata_workbook(_raw_)
         if not _valid_:
             return False, "invalid"
@@ -2404,7 +2429,7 @@ if _page == "data":
                     st.warning("مفيش نسخة محفوظة في حسابك.")
                 else:
                     try:
-                        _restore_raw = _b64r.b64decode(_row2["data"])
+                        _restore_raw = _payload_bytes(_row2)
                         _valid, _validation_error = validate_mydata_workbook(_restore_raw)
                         if not _valid:
                             st.error(_validation_error)
@@ -5559,4 +5584,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url", help="يحمّل اختصار على سطح المكتب يفتح التطبيق بدبل-كليك")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 186 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 187 · Streamlit {st.__version__}")
