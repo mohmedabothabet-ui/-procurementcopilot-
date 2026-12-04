@@ -465,7 +465,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 185 - بياناتك بترجع تلقائيًا أول ما تدخل"
+_VB_TXT = "✨ نسخة 186 - عروض الموردين بتتحفظ في حسابك"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -1086,6 +1086,7 @@ def _mydata_fp():
            _ln(st.session_state.get("mydata_dispatch")),
            _ln(st.session_state.get("mydata_custret")),
            _ln(st.session_state.get("mydata_qrel")),
+           _ln(st.session_state.get("mydata_offers_arch")),
            _ln(st.session_state.get("mydata_audit")),
             repr(sorted((st.session_state.get("mydata_settings") or {}).items())),
             repr((st.session_state.get("obuyer_in") or st.session_state.get("buyer_in") or "",
@@ -1151,9 +1152,52 @@ def _mydata_dl_bytes():
             dispatch=st.session_state.get("mydata_dispatch"),
             custret=st.session_state.get("mydata_custret"),
             qrel=st.session_state.get("mydata_qrel"),
+            offers_arch=st.session_state.get("mydata_offers_arch"),
             settings=_settings_out())
         st.session_state["mydata_dl_fp"] = _fp
     return st.session_state["mydata_dl_bytes"]
+
+def _arch_xlsx_bytes():
+    """عروض-الموردين.xlsx كملف لوحده (نسخة ينزّلها عندك)."""
+    _d = fix_offers_arch(st.session_state.get("mydata_offers_arch"))
+    _b = io.BytesIO()
+    try:
+        with pd.ExcelWriter(_b, engine="openpyxl") as _w:
+            _d.to_excel(_w, sheet_name="عروض الموردين", index=False)
+    except Exception:
+        return b""
+    return _b.getvalue()
+
+def _cloud_payload():
+    """بايتات الملف للحفظ السحابي + حماية الحجم.
+    الملف لو قرب من حد السيرفر، بيقصّر أرشيف العروض من الأقدم (وبيرجّع ملاحظة توضّح كده)،
+    ولو لسه كبير بيرجّع خطأ بدل ما يبعت طلب هيفشل. بيرجّع (b64 أو None, ملاحظة, خطأ)."""
+    import base64 as _b64c
+    _b = _mydata_dl_bytes()
+    _n = payload_b64_len(len(_b))
+    _note = ""
+    if _n > SAVE_SAFE_B64:
+        _arch = st.session_state.get("mydata_offers_arch")
+        try:
+            _rows = len(_arch)
+        except Exception:
+            _rows = 0
+        _keep = _rows
+        while _n > SAVE_SAFE_B64 and _keep > OFFERS_ARCH_MIN_ROWS:
+            _keep = max(OFFERS_ARCH_MIN_ROWS, int(_keep * 0.75))
+            _cut_df, _cut = trim_offers_arch(_arch, _keep)
+            if _cut <= 0:
+                break
+            st.session_state["mydata_offers_arch"] = _cut_df
+            _arch = _cut_df
+            _b = _mydata_dl_bytes()
+            _n = payload_b64_len(len(_b))
+            _note = ("أرشيف العروض اتقصّر لـ %d عرض (اتشال %d صف أقدم) عشان الحفظ السحابي يفضل شغال. "
+                     "الأرشيف الكامل بينزل معاك في «عروض-الموردين.xlsx» من صفحة بياناتي." % (len(_cut_df), _cut))
+    if _n > SAVE_HARD_B64:
+        return None, _note, ("الملف كبر أوي على الحفظ السحابي (%0.1f ميجا من الحد). نزّل نسخة احتياطية من صفحة «بياناتي» الأول، "
+                             "وبعدين احفظ." % (_n / 1048576.0))
+    return _b64c.b64encode(_b).decode("ascii"), _note, None
 
 _LAZY_KEYS = ("history", "reference")
 
@@ -1216,7 +1260,7 @@ def _merge_md(md):
                       ("reference", True), ("stock", False), ("batches", False), ("returns", False),
                       ("cofix", False), ("approved", False), ("orders", False), ("announcements", False),
                       ("controlled", False), ("recv", False), ("ibarc", False), ("reasons", False),
-                      ("offer_log", False), ("counts", False), ("chain", False), ("audit", False), ("holds", False), ("salesh", False), ("sales_inv", False), ("trips", False), ("routes", False), ("storage", False), ("templog", False), ("dispatch", False), ("custret", False), ("qrel", False)):
+                      ("offer_log", False), ("counts", False), ("chain", False), ("audit", False), ("holds", False), ("salesh", False), ("sales_inv", False), ("trips", False), ("routes", False), ("storage", False), ("templog", False), ("dispatch", False), ("custret", False), ("qrel", False), ("offers_arch", False)):
         st.session_state["mydata_" + _k] = md.get(_k)
         if _salt:
             st.session_state["md_salt"] = st.session_state.get("md_salt", 0) + 1
@@ -1270,8 +1314,14 @@ def _save_reminder(page):
                 if _sb_url2:
                     import base64 as _b64a
                     st.session_state["mydata_audit"] = audit_add(st.session_state.get("mydata_audit"), "محاولة حفظ سحابي", "بدأ الإرسال، النتيجة تظهر في الجلسة بعد الرد")
-                    _ok2, _err2, _nts2, _cf2 = cloud_save_checked(_sb_url2, _sb_key2, st.session_state.get("cloud_token"),
-                                                 _b64a.b64encode(_mydata_dl_bytes()).decode("ascii"), (st.session_state.get("cloud_row") or {}).get("updated_at"))
+                    _pl2, _plnote2, _plerr2 = _cloud_payload()
+                    if _plerr2:
+                        _ok2, _err2, _nts2, _cf2 = False, _plerr2, None, False
+                    else:
+                        if _plnote2:
+                            st.caption("☁️ " + _plnote2)
+                        _ok2, _err2, _nts2, _cf2 = cloud_save_checked(_sb_url2, _sb_key2, st.session_state.get("cloud_token"),
+                                                     _pl2, (st.session_state.get("cloud_row") or {}).get("updated_at"))
                     if _cf2: st.session_state["cloud_conflict"] = True
                     st.session_state["mydata_audit"] = audit_add(st.session_state.get("mydata_audit"), "حفظ سحابي" if _ok2 else "حفظ اتمنع", "ناجح" if _ok2 else str(_err2)[:100])
                     if _ok2:
@@ -1299,6 +1349,13 @@ _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _TBL_HINT = "ℹ️ تحكم في الجدول: دوس على عنوان أي عمود للترتيب، ومن قائمة العمود اللي بتظهر: ملء العرض (Autosize)، تثبيت (Pin)، إخفاء (Hide). القائمة دي من مكتبة الجداول نفسها وبالإنجليزي ومش بتتعرب من عندنا."
 _CHANGELOG = [
+    ("186", "عروض الموردين بتتحفظ في حسابك", [
+        "📚 كل عرض مورد ترفعه بيتحفظ في أرشيفك جوه بياناتي.xlsx (ورقة «عروض الموردين»)، وبيرجع لوحده أول ما تدخل — مش محتاج ترفعه تاني",
+        "🔎 شاشة العروض بقت تعرض أرشيفك المحفوظ، وزرار واحد بيحمّله في المقارنة مع بيان مصدر كل عرض وتاريخه",
+        "🧮 الحفظ السحابي بقى بيقيس حجم الملف قبل ما يرفع: لو قرب من حد السيرفر بيقصّر أرشيف العروض من الأقدم (وبيقولك كده) بدل ما الحفظ يفشل",
+        "🛠️ إصلاح: ملفات إكسيل بعناوين فيها خلايا فاضية متكررة (زي ملفات «مخزن النجوم») كانت بترفض — بقت تتقري عادي",
+    ]),
+
     ("185", "بياناتك بترجع تلقائيًا بعد الدخول", [
         "☁️ أول ما تسجّل دخول، التطبيق بينزّل آخر نسخة محفوظة في حسابك ويحمّلها لوحده — مفيش أي زرار تدوسه",
         "🛡️ لو الشاشة فيها شغل مش محفوظ أو النسخة المحفوظة مش سليمة، مفيش أي حاجة بتتكتب فوقها وبيظهر تنبيه واضح",
@@ -2106,6 +2163,30 @@ if _page == "data":
         if md.get("controlled") is not None: got.append(f"سجل مواد مخدرة ({len(md['controlled'])} حركة)")
         if md["settings"]: got.append("الإعدادات")
         st.success("اتحمّلت بياناتك" + (": " + "، ".join(got) if got else " (الملف فاضي أو مش مفهوم، هيبدأ من الصفر)."))
+    with st.expander("📚 أرشيف عروض الموردين (بيتحفظ مع بياناتك)", expanded=False):
+        _arch_d = st.session_state.get("mydata_offers_arch")
+        try:
+            _arch_n = len(_arch_d)
+        except Exception:
+            _arch_n = 0
+        if not _arch_n:
+            st.caption("لسه مفيش عروض محفوظة. ارفع عروض الموردين من «العروض والمقارنة» وهيتمنوا هنا لوحدهم، "
+                       "وبيرجعوا مع بياناتك أول ما تدخل.")
+        else:
+            _ads = sorted(set(_arch_d["التاريخ"].astype(str)))
+            st.caption("%d عرض من %d مورد (من %s لـ %s). محفوظة جوه بياناتي.xlsx — بترجع لوحدها بعد أي دخول." % (
+                _arch_n, _arch_d["المورد"].nunique(), _ads[0], _ads[-1]))
+            st.download_button("⬇️ نزّل عروض-الموردين.xlsx", _arch_xlsx_bytes, "عروض-الموردين.xlsx",
+                               key="arch_dl", help="نسخة كاملة من أرشيف عروضك عندك على الجهاز")
+            if st.button("🧹 امسح أرشيف العروض من الملف", key="arch_clear", help="يمسح العروض المحفوظة من بياناتك — مش بيلمس أي حاجة تانية"):
+                st.session_state["arch_clear_confirm"] = True
+            if st.session_state.get("arch_clear_confirm"):
+                st.warning("المسح هيمسح %d عرض من ملفك (المخزون والمرجع وسجل الأسعار مش هيتلمسوا)." % _arch_n)
+                if st.button("نعم، امسح الأرشيف", key="arch_clear_yes"):
+                    st.session_state["mydata_offers_arch"] = None
+                    st.session_state.pop("arch_clear_confirm", None)
+                    st.success("اتمسح أرشيف العروض من الملف. الحفظ الجاي هيرفعه من غير عروض.")
+                    st.rerun()
     if st.session_state.get("demo_mode"):
         st.warning("⚗ وضع التجربة شغال — البيانات اللي على الشاشة وهمية ومعلَّمة، مش بياناتك.")
         st.button("✖️ امسح البيانات التجريبية وارجع من غيرها", key="demo_clear", use_container_width=True, on_click=_clear_demo, help="يمسح البيانات الوهمية ويرجعك لحالتك الأولى")
@@ -2282,7 +2363,13 @@ if _page == "data":
                     else:
                         st.session_state["mydata_audit"] = audit_add(st.session_state.get("mydata_audit"), "محاولة حفظ سحابي", "بدأ الإرسال، النتيجة تظهر في الجلسة بعد الرد")
                         _kts = (st.session_state.get("cloud_row") or {}).get("updated_at")
-                        _ok, _err, _nts, _cf = cloud_save_checked(_sb_url, _sb_key, st.session_state.get("cloud_token"), _b64.b64encode(_mydata_dl_bytes()).decode("ascii"), _kts, override=bool(st.session_state.get("cloud_override")))
+                        _pl, _plnote, _plerr = _cloud_payload()
+                        if _plnote:
+                            st.warning(_plnote)
+                        if _plerr:
+                            _ok, _err, _nts, _cf = False, _plerr, None, False
+                        else:
+                            _ok, _err, _nts, _cf = cloud_save_checked(_sb_url, _sb_key, st.session_state.get("cloud_token"), _pl, _kts, override=bool(st.session_state.get("cloud_override")))
                         st.session_state["cloud_conflict"] = bool(_cf)
                         st.session_state["mydata_audit"] = audit_add(st.session_state.get("mydata_audit"), "حفظ سحابي" if _ok else "حفظ اتمنع", "ناجح" if _ok else str(_err)[:100])
                         if _ok:
@@ -3258,8 +3345,56 @@ if _page == "offers":
             if _new_rows:
                 st.session_state["mydata_offer_log"] = pd.concat([_ol, pd.DataFrame(_new_rows)], ignore_index=True)
             st.session_state["offer_history_notes"] = _notes
+            # v186: العروض المرفوعة بتتحفظ في أرشيف المستخدم جوه بياناتي.xlsx (من غير تكرار)
+            _oa_old = st.session_state.get("mydata_offers_arch")
+            _oa_added_all = 0
+            for _p in _packed:
+                if str(_p.get("key", "")).startswith("لصق:"):
+                    continue
+                _oa_old, _ad = merge_offers_arch(_oa_old, _p.get("rows") or [], source=str(_p.get("key") or "رفع"))
+                _oa_added_all += _ad
+            if _oa_old is not None and len(_oa_old):
+                st.session_state["mydata_offers_arch"] = _oa_old
+                st.session_state["offers_arch_note"] = (
+                    "📚 اتحفظوا في أرشيفك: %d عرض جديد. الأرشيف دلوقتي %d عرض من %d مورد — "
+                    "بينزل مع بياناتي.xlsx وبيرجع لوحده أول ما تدخل." % (
+                        _oa_added_all, len(_oa_old), _oa_old["المورد"].nunique()))
         elif not _files:
             st.warning("ارفع عرض واحد على الأقل الأول، وبعدين دوس «قارن العروض».")
+    if st.session_state.get("offers_arch_note"):
+        st.success(st.session_state.pop("offers_arch_note"))
+    _arch_now = st.session_state.get("mydata_offers_arch")
+    if _arch_now is not None and len(_arch_now):
+        _adates = sorted(set(_arch_now["التاريخ"].astype(str)))
+        st.caption("📚 أرشيفك المحفوظ: %d عرض من %d مورد (آخر تواريخ: %s). بيتحمّل لوحده مع بياناتك بعد أي دخول." % (
+            len(_arch_now), _arch_now["المورد"].nunique(), "، ".join(_adates[-3:])))
+        _ai = st.file_uploader("استيراد ملف عروض-الموردين.xlsx (نسخة عندك على الجهاز)", type=["xlsx"], key="arch_import",
+                               help="يضيف العروض اللي في الملف لأرشيفك من غير تكرار — بعدها بتتحفظ مع بياناتك")
+        if _ai is not None and st.session_state.get("arch_import_name") != _ai.name:
+            try:
+                _dfi = pd.read_excel(io.BytesIO(_ai.getvalue()))
+                _merged, _added = merge_offers_arch(_arch_now, _dfi, source="استيراد ملف")
+                st.session_state["mydata_offers_arch"] = _merged
+                st.session_state["arch_import_name"] = _ai.name
+                st.session_state["offers_arch_note"] = "📚 اتضاف %d عرض من الملف. الأرشيف بقى %d عرض من %d مورد." % (
+                    _added, len(_merged), _merged["المورد"].nunique())
+                st.rerun()
+            except Exception:
+                st.error("الملف ما اتقرياش كأرشيف عروض. لازم يكون فيه أعمدة: التاريخ، المورد، الصنف، السعر.")
+        if st.button("📚 حمّل عروض الأرشيف في المقارنة", key="arch_use", use_container_width=True,
+                     help="يحط عروضك المحفوظة في خانة المقارنة بدل ما ترفعها من الأول"):
+            _pk2 = []
+            for (_sup2, _dt2), _grp in _arch_now.groupby(["المورد", "التاريخ"]):
+                _rows2 = [dict(item=r["الصنف"], price=r["السعر"], discount=r["الخصم %"], min_qty=r["الحد الأدنى"])
+                          for _, r in _grp.iterrows()]
+                if _rows2:
+                    _pk2.append({"key": "أرشيف: %s — %s" % (_sup2, _dt2), "guess": str(_sup2), "rows": _rows2,
+                                 "at": None, "source": "أرشيف محفوظ"})
+            _pk2 = _pk2[-20:]
+            _keep_p2 = [x for x in (st.session_state.get("offers_packed") or []) if str(x.get("key", "")).startswith("لصق:")]
+            st.session_state["offers_packed"] = _pk2 + _keep_p2
+            st.success("اتحمّل %d عرض من أرشيفك في المقارنة." % len(_pk2))
+            st.rerun()
     if st.session_state.get("demo_mode") and not st.session_state.get("offers_packed"):
         if st.button("⚗ قارن عروض تجريبية (أسماء وهمية)", key="demo_offers_btn", use_container_width=True, help="يجرب المقارنة بعروض وهمية للتعلم — مش عروض حقيقية"):
             _dp = make_demo_offers()
@@ -5424,4 +5559,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url", help="يحمّل اختصار على سطح المكتب يفتح التطبيق بدبل-كليك")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 185 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 186 · Streamlit {st.__version__}")

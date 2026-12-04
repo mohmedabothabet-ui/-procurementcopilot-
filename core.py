@@ -435,10 +435,21 @@ def guess_supplier_name(f, fallback=""):
 
 def parse_excel(f, supplier):
     df, m, sheet, nsheets = read_excel_smart(f, ["item", "price"])
+    # v186: قوايم «نقدي» بتكتب سعر الجمهور والخصم بدل سعر المورد (زي ملفات شركة العمودى).
+    # بنقراها: السعر = سعر الجمهور، والخصم هو خصم المورد منه. لو مفيش عمودين واضحين زي كده بنرفض زي الأول.
+    _pub_c = _dsc_c = None
+    if "item" in m and "price" not in m:
+        _pub_c = next((c for c in df.columns if re.search(r"جمهور|retail|public", str(c))), None)
+        _dsc_c = next((c for c in df.columns if re.search(r"خصم|discount", str(c))), None)
+        if _pub_c is not None and _dsc_c is not None and _pub_c != _dsc_c:
+            m = dict(m)
+            m["price"] = _pub_c
     if "item" not in m or "price" not in m: return []
     ci, cp = m["item"], m["price"]
     g = guess_columns(list(df.columns), ["discount", "min_qty", "expiry", "batch", "bonus"])
     cd, cm, ce, cb = g.get("discount"), g.get("min_qty"), g.get("expiry"), g.get("batch")
+    if _dsc_c is not None:
+        cd = _dsc_c   # v186: خصم المورد من سعر الجمهور
     # v150: a column named "السعر بعد الخصم" / "صافي السعر" holds the NET PRICE, not a discount.
     # Keep it out of the discount slot and turn it into a discount % against the list price.
     _net_re = re.compile(r"بعد\s*(ال)?خصم|صافي|الصافي|\bnet\b", re.I)
@@ -1444,7 +1455,27 @@ def read_excel_smart(f, fields):
             if len(m) == len(fields): break
         if hdr_i is None or not hdr_map: continue
         df = raw.iloc[hdr_i + 1:].copy()
-        df.columns = [norm(str(x)) for x in raw.iloc[hdr_i].tolist()]
+        _labs = [norm(str(x)) for x in raw.iloc[hdr_i].tolist()]
+        # v186: خلايا العنوان الفاضية بتتقري "nan"، ولو اتكررت df[c] بيرجّع DataFrame مش Series
+        # (خطأ TypeError: arg must be a list, tuple, 1-d array, or Series على ملفات «مخزن النجوم»).
+        _blank = [c in ("", "nan", "none") for c in _labs]
+        if any(_blank):
+            _keepc = [not (b and df.iloc[:, i].isna().all()) for i, b in enumerate(_blank)]
+            if not all(_keepc):
+                df = df.iloc[:, [i for i, k in enumerate(_keepc) if k]]
+                _labs = [_labs[i] for i, k in enumerate(_keepc) if k]
+        if len(set(_labs)) != len(_labs):
+            _seen_c = {}
+            _uniq = []
+            for c in _labs:
+                if c in _seen_c:
+                    _seen_c[c] += 1
+                    _uniq.append("%s#%d" % (c, _seen_c[c]))
+                else:
+                    _seen_c[c] = 0
+                    _uniq.append(c)
+            _labs = _uniq
+        df.columns = _labs
         df = df.dropna(how="all")
         icol = hdr_map.get("item", df.columns[0])
         df = df[~df[icol].astype(str).str.contains("إجمالي|اجمالي|مجموع|total", case=False, na=False)]
@@ -1462,7 +1493,7 @@ def read_excel_smart(f, fields):
 
 # ---------------- unified user data file (بياناتي.xlsx) ----------------
 
-MYDATA_SHEETS = {"links": "روابط", "history": "سجل الأسعار", "suppliers": "الموردين", "settings": "إعدادات", "discounts": "خصومات الأصناف", "public": "أسعار الجمهور", "public_src": "مصدر الأسعار", "item_disc": "أساسي الأصناف", "reference": "أسعار فارما أوفرسيز", "stock": "المخزون", "batches": "التشغيلات", "returns": "مرتجعات ونواقص", "cofix": "تصحيحات الشركات", "approved": "تغييرات معتمدة", "orders": "طلباتي", "announcements": "إعلانات رسمية", "controlled": "سجل مواد مخدرة", "recv": "سجل الاستلام", "ibarc": "باركود داخلي", "reasons": "أسباب القرارات", "offer_log": "سجل العروض", "counts": "فروقات الجرد", "chain": "سلسلة الطلب", "audit": "سجل التدقيق", "holds": "حجز التشغيلات", "salesh": "تاريخ المبيعات", "sales_inv": "فواتير البيع", "trips": "رحلات التوزيع", "routes": "خطوط التوزيع", "storage": "أماكن التخزين", "templog": "سجل الحرارة", "dispatch": "أذون الصرف", "custret": "مرتجعات العملاء", "qrel": "إفراجات الجودة"}
+MYDATA_SHEETS = {"links": "روابط", "history": "سجل الأسعار", "suppliers": "الموردين", "settings": "إعدادات", "discounts": "خصومات الأصناف", "public": "أسعار الجمهور", "public_src": "مصدر الأسعار", "item_disc": "أساسي الأصناف", "reference": "أسعار فارما أوفرسيز", "stock": "المخزون", "batches": "التشغيلات", "returns": "مرتجعات ونواقص", "cofix": "تصحيحات الشركات", "approved": "تغييرات معتمدة", "orders": "طلباتي", "announcements": "إعلانات رسمية", "controlled": "سجل مواد مخدرة", "recv": "سجل الاستلام", "ibarc": "باركود داخلي", "reasons": "أسباب القرارات", "offer_log": "سجل العروض", "counts": "فروقات الجرد", "chain": "سلسلة الطلب", "audit": "سجل التدقيق", "holds": "حجز التشغيلات", "salesh": "تاريخ المبيعات", "sales_inv": "فواتير البيع", "trips": "رحلات التوزيع", "routes": "خطوط التوزيع", "storage": "أماكن التخزين", "templog": "سجل الحرارة", "dispatch": "أذون الصرف", "custret": "مرتجعات العملاء", "qrel": "إفراجات الجودة", "offers_arch": "عروض الموردين"}
 
 STOCK_SHEET_COLS = ["الصنف", "الكمية", "باركود", "الكود", "الشركة", "الموقع", "المرجح %", "اخر خصم %", "الصنف في القاموس", "إجمالي التكلفة", "إجمالي الكمية", "رصيد الكوته", "الحد الأدنى", "مبيعات الشهر"]
 
@@ -2091,7 +2122,7 @@ def load_my_data(f, only=None):
     links (offer->stock mapping), history (DataFrame or None), suppliers (DataFrame or
     None), settings (dict of str->value). Missing sheets or an unreadable file give
     empty parts; this never raises."""
-    out = {"links": {}, "history": None, "suppliers": None, "settings": {}, "discounts": None, "public": None, "public_src": None, "item_disc": None, "reference": None, "stock": None, "batches": None, "returns": None, "cofix": None, "approved": None, "orders": None, "announcements": None, "controlled": None, "recv": None, "ibarc": None, "reasons": None, "chain": None, "audit": None, "holds": None, "salesh": None, "sales_inv": None, "trips": None, "routes": None, "storage": None, "templog": None, "dispatch": None}
+    out = {"offers_arch": None, "links": {}, "history": None, "suppliers": None, "settings": {}, "discounts": None, "public": None, "public_src": None, "item_disc": None, "reference": None, "stock": None, "batches": None, "returns": None, "cofix": None, "approved": None, "orders": None, "announcements": None, "controlled": None, "recv": None, "ibarc": None, "reasons": None, "chain": None, "audit": None, "holds": None, "salesh": None, "sales_inv": None, "trips": None, "routes": None, "storage": None, "templog": None, "dispatch": None}
     def _want(k): return only is None or k in only
     if isinstance(f, (bytes, bytearray)):
         f = io.BytesIO(f)
@@ -2124,6 +2155,10 @@ def load_my_data(f, only=None):
             idf = fix_item_learned(pd.read_excel(xl, MYDATA_SHEETS["item_disc"]))
             if not idf.empty:
                 out["item_disc"] = idf
+        if MYDATA_SHEETS["offers_arch"] in names and _want("offers_arch"):
+            oa = fix_offers_arch(pd.read_excel(xl, MYDATA_SHEETS["offers_arch"]))
+            if not oa.empty:
+                out["offers_arch"] = oa
         if MYDATA_SHEETS["stock"] in names and _want("stock"):
             out["stock"] = fix_stock_sheet(pd.read_excel(xl, MYDATA_SHEETS["stock"]))
         if MYDATA_SHEETS["batches"] in names and _want("batches"):
@@ -2246,7 +2281,125 @@ def _xlsx_engine():
     except Exception:
         return "openpyxl"
 
-def build_my_data(links=None, history=None, suppliers=None, settings=None, discounts=None, public=None, public_src=None, item_disc=None, reference=None, stock=None, batches=None, returns=None, cofix=None, approved=None, orders=None, announcements=None, controlled=None, recv=None, ibarc=None, reasons=None, offer_log=None, counts=None, chain=None, audit=None, holds=None, salesh=None, sales_inv=None, trips=None, routes=None, storage=None, templog=None, dispatch=None, custret=None, qrel=None):
+# ---------------- v186: أرشيف عروض الموردين (بيتحفظ جوه بياناتي.xlsx) ----------------
+OFFERS_ARCH_COLS = ["التاريخ", "المورد", "الصنف", "السعر", "الخصم %", "الحد الأدنى", "المصدر"]
+# حدود الحفظ السحابي: اتقاست فعليًا على حساب قياس (2026-12-04): 9.5 ميجا base64 نجح،
+# 10.5 ميجا رجع 500 (statement timeout). بنحتفظ بهامش: تقصير تلقائي عند 8.8، ومنع الحفظ عند 9.2.
+SAVE_SAFE_B64 = int(8.8 * 1024 * 1024)
+SAVE_HARD_B64 = int(9.2 * 1024 * 1024)
+OFFERS_ARCH_MIN_ROWS = 1000
+
+def payload_b64_len(nbytes):
+    """طول الـ base64 اللي هيتبعت للسحابة مقابل حجم الملف بالبايت."""
+    try:
+        return (int(nbytes) + 2) // 3 * 4
+    except Exception:
+        return 0
+
+def fix_offers_arch(df):
+    """ينضّف ورقة أرشيف العروض: أعمدة ثابتة، أسعار أرقام، صفوف فاضية أو بلا سعر بتتشال.
+    مبيكسرش ولا بيرمي استثناء لو الورقة شكلها غريب."""
+    try:
+        if df is None or not hasattr(df, "columns") or df.empty:
+            return pd.DataFrame(columns=OFFERS_ARCH_COLS)
+        d = df.copy()
+        d.columns = [str(c).strip() for c in d.columns]
+        for c in OFFERS_ARCH_COLS:
+            if c not in d.columns:
+                d[c] = ""
+        d = d[OFFERS_ARCH_COLS]
+        d["الصنف"] = d["الصنف"].astype(str).str.strip()
+        d = d[~d["الصنف"].isin(["", "nan", "None"])]
+        for c in ("السعر", "الخصم %", "الحد الأدنى"):
+            d[c] = pd.to_numeric(d[c], errors="coerce").fillna(0)
+        d = d[d["السعر"] > 0]
+        for c in ("التاريخ", "المورد", "المصدر"):
+            d[c] = d[c].astype(str).str.strip().replace({"nan": "", "None": ""})
+        return d.reset_index(drop=True)
+    except Exception:
+        return pd.DataFrame(columns=OFFERS_ARCH_COLS)
+
+def merge_offers_arch(old, new_rows, source="", today=None):
+    """يدمج عروض جديدة في الأرشيف من غير تكرار (نفس التاريخ والمورد والصنف والسعر والخصم والحد).
+    new_rows: DataFrame بأعمدة الورقة أو قايمة dicts (item/price/discount/min_qty).
+    يرجّع (df, عدد الصفوف اللي زادت فعلًا)."""
+    import datetime as _dt
+    src = (source or "رفع").strip()[:60]
+    day = today or _dt.date.today().strftime("%Y/%m/%d")
+    rows = new_rows.to_dict("records") if isinstance(new_rows, pd.DataFrame) else list(new_rows or [])
+    add = []
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        item = str(r.get("الصنف") or r.get("item") or "").strip()
+        if not item or item == "nan":
+            continue
+        def _f(*keys):
+            for k in keys:
+                v = r.get(k)
+                if v is None or (isinstance(v, float) and pd.isna(v)):
+                    continue
+                try:
+                    return float(v)
+                except Exception:
+                    continue
+            return 0.0
+        price = _f("السعر", "price")
+        if price <= 0:
+            continue
+        add.append({"التاريخ": str(r.get("التاريخ") or day),
+                    "المورد": str(r.get("المورد") or r.get("supplier") or "").strip(),
+                    "الصنف": item, "السعر": price,
+                    "الخصم %": _f("الخصم %", "discount"),
+                    "الحد الأدنى": _f("الحد الأدنى", "min_qty"),
+                    "المصدر": str(r.get("المصدر") or src)})
+    base = fix_offers_arch(old)
+    if not add:
+        return base, 0
+    newdf = fix_offers_arch(pd.DataFrame(add))
+    if base.empty:
+        return newdf, len(newdf)
+    allr = pd.concat([base, newdf], ignore_index=True)
+    key = ["التاريخ", "المورد", "الصنف", "السعر", "الخصم %", "الحد الأدنى"]
+    _base_n = len(base)
+    allr = allr.drop_duplicates(subset=key, keep="last").reset_index(drop=True)
+    return allr, max(0, len(allr) - _base_n)
+
+def trim_offers_arch(df, keep_rows):
+    """يسيب أحدث keep_rows صف (بالتاريخ) ويرجّع (df, عدد اللي اتشال)."""
+    d = fix_offers_arch(df)
+    keep_rows = int(keep_rows or 0)
+    if keep_rows <= 0 or len(d) <= keep_rows:
+        return d, 0
+    d = d.sort_values("التاريخ", kind="stable").reset_index(drop=True)
+    cut = len(d) - keep_rows
+    return d.iloc[cut:].reset_index(drop=True), cut
+
+def fit_offers_arch_to_budget(offers_arch, build_fn, safe_b64=None):
+    """يقصّر الأرشيف بالتدريج لحد ما الملف يبقى تحت حد الحفظ الآمن.
+    build_fn: دالة بتبني بايتات الملف بالأرشيف الجديد.
+    يرجّع (df, rows_removed, b64_after, fits)."""
+    safe = int(safe_b64 or SAVE_SAFE_B64)
+    d = fix_offers_arch(offers_arch)
+    removed = 0
+    try:
+        b64 = payload_b64_len(len(build_fn(d)))
+    except Exception:
+        return d, 0, 0, False
+    if b64 <= safe:
+        return d, 0, b64, True
+    while b64 > safe and len(d) > OFFERS_ARCH_MIN_ROWS:
+        keep = max(OFFERS_ARCH_MIN_ROWS, int(len(d) * 0.75))
+        d2, cut = trim_offers_arch(d, keep)
+        if cut <= 0:
+            break
+        d = d2
+        removed += cut
+        b64 = payload_b64_len(len(build_fn(d)))
+    return d, removed, b64, b64 <= safe
+
+
+def build_my_data(links=None, offers_arch=None, history=None, suppliers=None, settings=None, discounts=None, public=None, public_src=None, item_disc=None, reference=None, stock=None, batches=None, returns=None, cofix=None, approved=None, orders=None, announcements=None, controlled=None, recv=None, ibarc=None, reasons=None, offer_log=None, counts=None, chain=None, audit=None, holds=None, salesh=None, sales_inv=None, trips=None, routes=None, storage=None, templog=None, dispatch=None, custret=None, qrel=None):
     """Serialize the unified workbook to xlsx bytes. Empty parts become header-only
     sheets so the file always has the same five sheets."""
     links_df = links_to_df(links or {})
@@ -2302,6 +2455,9 @@ def build_my_data(links=None, history=None, suppliers=None, settings=None, disco
         fix_dispatch(dispatch).to_excel(w, sheet_name=MYDATA_SHEETS["dispatch"], index=False)
         fix_custreturns(custret).to_excel(w, sheet_name=MYDATA_SHEETS["custret"], index=False)
         fix_qrel(qrel).to_excel(w, sheet_name=MYDATA_SHEETS["qrel"], index=False)
+        _oa = fix_offers_arch(offers_arch)
+        if not _oa.empty:
+            _oa.to_excel(w, sheet_name=MYDATA_SHEETS["offers_arch"], index=False)
     return b.getvalue()
 
 
