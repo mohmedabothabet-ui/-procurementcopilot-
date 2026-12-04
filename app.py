@@ -3389,37 +3389,43 @@ if _page == "offers":
     if st.session_state.get("offers_arch_note"):
         st.success(st.session_state.pop("offers_arch_note"))
     _arch_now = st.session_state.get("mydata_offers_arch")
-    if _arch_now is not None and len(_arch_now):
+    try:
+        _arch_n = len(_arch_now)
+    except Exception:
+        _arch_n = 0
+    if _arch_n:
         _adates = sorted(set(_arch_now["التاريخ"].astype(str)))
         st.caption("📚 أرشيفك المحفوظ: %d عرض من %d مورد (آخر تواريخ: %s). بيتحمّل لوحده مع بياناتك بعد أي دخول." % (
             len(_arch_now), _arch_now["المورد"].nunique(), "، ".join(_adates[-3:])))
-        _ai = st.file_uploader("استيراد ملف عروض-الموردين.xlsx (نسخة عندك على الجهاز)", type=["xlsx"], key="arch_import",
-                               help="يضيف العروض اللي في الملف لأرشيفك من غير تكرار — بعدها بتتحفظ مع بياناتك")
-        if _ai is not None and st.session_state.get("arch_import_name") != _ai.name:
-            try:
-                _dfi = pd.read_excel(io.BytesIO(_ai.getvalue()))
-                _merged, _added = merge_offers_arch(_arch_now, _dfi, source="استيراد ملف")
-                st.session_state["mydata_offers_arch"] = _merged
-                st.session_state["arch_import_name"] = _ai.name
-                st.session_state["offers_arch_note"] = "📚 اتضاف %d عرض من الملف. الأرشيف بقى %d عرض من %d مورد." % (
-                    _added, len(_merged), _merged["المورد"].nunique())
-                st.rerun()
-            except Exception:
-                st.error("الملف ما اتقرياش كأرشيف عروض. لازم يكون فيه أعمدة: التاريخ، المورد، الصنف، السعر.")
-        if st.button("📚 حمّل عروض الأرشيف في المقارنة", key="arch_use", use_container_width=True,
-                     help="يحط عروضك المحفوظة في خانة المقارنة بدل ما ترفعها من الأول"):
-            _pk2 = []
-            for (_sup2, _dt2), _grp in _arch_now.groupby(["المورد", "التاريخ"]):
-                _rows2 = [dict(item=r["الصنف"], price=r["السعر"], discount=r["الخصم %"], min_qty=r["الحد الأدنى"])
-                          for _, r in _grp.iterrows()]
-                if _rows2:
-                    _pk2.append({"key": "أرشيف: %s — %s" % (_sup2, _dt2), "guess": str(_sup2), "rows": _rows2,
-                                 "at": None, "source": "أرشيف محفوظ"})
-            _pk2 = _pk2[-20:]
-            _keep_p2 = [x for x in (st.session_state.get("offers_packed") or []) if str(x.get("key", "")).startswith("لصق:")]
-            st.session_state["offers_packed"] = _pk2 + _keep_p2
-            st.success("اتحمّل %d عرض من أرشيفك في المقارنة." % len(_pk2))
+    else:
+        st.caption("📚 أرشيف عروضك لسه فاضي. لو عندك ملف عروض-الموردين.xlsx على جهازك، استورده من هنا وهيتحفظ مع بياناتك من أول حفظ.")
+    _ai = st.file_uploader("استيراد ملف عروض-الموردين.xlsx (نسخة عندك على الجهاز)", type=["xlsx"], key="arch_import",
+                           help="يضيف العروض اللي في الملف لأرشيفك من غير تكرار — بعدها بتتحفظ مع بياناتك")
+    if _ai is not None and st.session_state.get("arch_import_name") != _ai.name:
+        try:
+            _dfi = pd.read_excel(io.BytesIO(_ai.getvalue()))
+            _merged, _added = merge_offers_arch(_arch_now, _dfi, source="استيراد ملف")
+            st.session_state["mydata_offers_arch"] = _merged
+            st.session_state["arch_import_name"] = _ai.name
+            st.session_state["offers_arch_note"] = "📚 اتضاف %d عرض من الملف. الأرشيف بقى %d عرض من %d مورد." % (
+                _added, len(_merged), _merged["المورد"].nunique())
             st.rerun()
+        except Exception:
+            st.error("الملف ما اتقرياش كأرشيف عروض. لازم يكون فيه أعمدة: التاريخ، المورد، الصنف، السعر.")
+    if _arch_n and st.button("📚 حمّل عروض الأرشيف في المقارنة", key="arch_use", use_container_width=True,
+                 help="يحط عروضك المحفوظة في خانة المقارنة بدل ما ترفعها من الأول"):
+        _pk2 = []
+        for (_sup2, _dt2), _grp in _arch_now.groupby(["المورد", "التاريخ"]):
+            _rows2 = [dict(item=r["الصنف"], price=r["السعر"], discount=r["الخصم %"], min_qty=r["الحد الأدنى"])
+                      for _, r in _grp.iterrows()]
+            if _rows2:
+                _pk2.append({"key": "أرشيف: %s — %s" % (_sup2, _dt2), "guess": str(_sup2), "rows": _rows2,
+                             "at": None, "source": "أرشيف محفوظ"})
+        _pk2 = _pk2[-20:]
+        _keep_p2 = [x for x in (st.session_state.get("offers_packed") or []) if str(x.get("key", "")).startswith("لصق:")]
+        st.session_state["offers_packed"] = _pk2 + _keep_p2
+        st.success("اتحمّل %d عرض من أرشيفك في المقارنة." % len(_pk2))
+        st.rerun()
     if st.session_state.get("demo_mode") and not st.session_state.get("offers_packed"):
         if st.button("⚗ قارن عروض تجريبية (أسماء وهمية)", key="demo_offers_btn", use_container_width=True, help="يجرب المقارنة بعروض وهمية للتعلم — مش عروض حقيقية"):
             _dp = make_demo_offers()
