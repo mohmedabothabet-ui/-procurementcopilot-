@@ -3858,19 +3858,74 @@ if _page == "invoice":
                 over = chk[chk["الحالة"].str.startswith("أعلى")]
                 miss = chk[chk["الحالة"] == "صنف مش في العرض"]
                 rev = chk[chk["الحالة"].str.startswith(("تحقق", "غامض"))]
-                c1, c2, c3 = st.columns(3)
-                c1.metric("سطور الفاتورة", len(chk))
-                c2.metric("سطور أعلى من العرض", len(over))
-                extra = float(over["قيمة الفرق"].sum()) if len(over) else 0
-                c3.metric("إجمالي فرق التسعير", f"{extra:,.2f} جنيه")
+                # v190 (بند 53): خمسة مؤشرات + قرار لكل سطر + تصدير الفرق
+                _stt = chk["الحالة"].astype(str)
+                _eqr = chk[_stt.str.startswith("مطابق")]
+                # v190.1: السطر اللي في الفاتورة ومش في العرض بقت له قيمة صريحة (سعر × كمية) وقرار
+                _miss_v = miss.copy()
+                if len(_miss_v):
+                    _mv = []
+                    for _, _r in _miss_v.iterrows():
+                        _p = float(_r.get("سعر الفاتورة") or 0)
+                        _q = _r.get("الكمية")
+                        _q = float(_q) if pd.notna(_q) and float(_q or 0) > 0 else 1.0
+                        _mv.append(round(_p * _q, 2))
+                    _miss_v["قيمة الفرق"] = _mv
+                _extra_over = float(over["قيمة الفرق"].sum()) if len(over) else 0.0
+                _extra_miss = float(_miss_v["قيمة الفرق"].sum()) if len(_miss_v) else 0.0
+                extra = _extra_over + _extra_miss
+                _sups = [str(x) for x in chk["المورد"].dropna().unique().tolist() if str(x).strip() and str(x).strip().lower() != "nan"]
+                _head = []
+                if _sups: _head.append("المورد: " + "، ".join(_sups))
+                _head.append(f"سطور الفاتورة: {len(chk)}")
+                st.caption(" • ".join(_head))
+                k1, k2, k3, k4, k5 = st.columns(5)
+                k1.metric("أصناف الفاتورة", len(chk), help="عدد السطور اللي اتقرت من الفاتورة، بعد أي تعديل عملته على قراءة الصورة.")
+                k2.metric("مطابق تمامًا", len(_eqr), help="سطور سعرها زي العرض بالظبط (فرق أقل من 0.5%).")
+                k3.metric("فرق سعر", len(over), help="سطور الفاتورة فيها أغلى من العرض. الفرق محسوب بالكمية، يعني السعر × عدد العلب.")
+                k4.metric("مش في العرض", len(miss), help="أصناف في الفاتورة مالهاش سطر في عرض السعر. ليها قرار برضه، وقيمتها داخلة في الإجمالي.")
+                k5.metric("فرق الفاتورة (جنيه)", f"{extra:,.2f}", help=f"مجموع فروق السطور اللي فوق العرض ({_extra_over:,.2f}) زائد قيمة السطور اللي مش في العرض ({_extra_miss:,.2f}). مش مجموع الفاتورة، ومش بيشمل السطور اللي محتاجة مراجعة.")
                 if len(over): st.error(f"{len(over)} سطر اتسعّر أعلى من المتفق عليه.")
                 if len(rev): st.warning(f"{len(rev)} سطر محتاج مراجعة يدوية (تحقق/غامض): مش محسوب في فرق التسعير ولا في المسودة.")
                 if not len(over) and not len(rev):
                     if len(miss): st.warning("في أصناف في الفاتورة مش موجودة في العرض.")
                     else: st.success("كل الفاتورة مطابقة للعرض (أو أقل).")
                 st.caption(_TBL_HINT)
-                st.dataframe(chk, use_container_width=True)
+                _disp = chk.copy()
+                for _col in ("سعر العرض بعد الخصم", "صافي الفاتورة قبل الضريبة", "الفرق %", "قيمة الفرق", "الكمية"):
+                    if _col in _disp.columns:
+                        _disp[_col] = _disp[_col].apply(lambda v: "—" if pd.isna(v) else v)
+                _disp["الفرق %"] = _disp.apply(lambda r: "مش في العرض" if str(r["الحالة"]).strip() == "صنف مش في العرض" else r["الفرق %"], axis=1)
+                st.dataframe(_disp, use_container_width=True)
                 st.session_state["_last_invoice_chk"] = chk
+                if len(over) or len(_miss_v):
+                    st.markdown("**قرارك في كل سطر محتاج قرار**")
+                    st.caption("«اعتمد سعر الفاتورة» معناها إنك قبلت السعر ده وسجّلته. «رجّع للمورد» بتدخله في مسودة الرسالة تحت. «سيبها» مش بتعمل حاجة. السطر اللي مش في العرض سعره كامل داخل في الإجمالي لحد ما تقرر. مفيش سعر بيتغيّر من غير قرار مكتوب، والقرار بيتكتب في سجل التدقيق باسمك.")
+                    _dsrc = pd.concat([
+                        over[["الصنف في الفاتورة", "الكمية", "سعر الفاتورة", "سعر العرض بعد الخصم", "قيمة الفرق"]],
+                        _miss_v[["الصنف في الفاتورة", "الكمية", "سعر الفاتورة", "سعر العرض بعد الخصم", "قيمة الفرق"]],
+                    ], ignore_index=True)
+                    _dsrc["سعر العرض بعد الخصم"] = _dsrc["سعر العرض بعد الخصم"].apply(lambda v: "—" if pd.isna(v) else v)
+                    _dsrc.insert(0, "القرار", "سيبها زي ما هي")
+                    _dshow = st.data_editor(_dsrc, hide_index=True, use_container_width=True, key="inv_decide",
+                        column_config={"القرار": st.column_config.SelectboxColumn("القرار", options=["سيبها زي ما هي", "اعتمد سعر الفاتورة", "رجّع للمورد"], required=True, help="اختار لكل سطر: تقبل الفرق، ترجّعه للمورد، أو تسيبه من غير قرار."),
+                                       "قيمة الفرق": st.column_config.NumberColumn("قيمة الفرق", format="%.2f", help="الفرق × الكمية لهذا السطر.")})
+                    if st.button("سجّل القرارات", key="inv_decide_apply", use_container_width=True, help="بيكتب قراراتك في سجل التدقيق. مش بيغيّر أسعار ولا كميات."):
+                        _acc = int((_dshow["القرار"] == "اعتمد سعر الفاتورة").sum())
+                        _ret = int((_dshow["القرار"] == "رجّع للمورد").sum())
+                        _accv = float(_dshow.loc[_dshow["القرار"] == "اعتمد سعر الفاتورة", "قيمة الفرق"].fillna(0).sum())
+                        _ismiss = _dshow["سعر العرض بعد الخصم"].isna()
+                        _accm = int(((_dshow["القرار"] == "اعتمد سعر الفاتورة") & _ismiss).sum())
+                        _retm = int(((_dshow["القرار"] == "رجّع للمورد") & _ismiss).sum())
+                        st.session_state["inv_decisions"] = _dshow.to_dict("records")
+                        st.session_state["mydata_audit"] = audit_add(st.session_state.get("mydata_audit"), "قرار مطابقة فاتورة", f"اعتمد {_acc} سطر بفرق {_accv:,.2f} جنيه (منها {_accm} سطر مش في العرض)، ورجّع {_ret} سطر (منها {_retm} مش في العرض)")
+                        st.success(f"اتسجل في سجل التدقيق: اعتمدت {_acc} سطر بقيمة فرق {_accv:,.2f} جنيه، منها {_accm} سطر مش في العرض. ورجّعت {_ret} سطر، منها {_retm} مش في العرض.")
+                _xb = __import__("io").BytesIO()
+                with pd.ExcelWriter(_xb, engine="openpyxl") as _xw3:
+                    chk.to_excel(_xw3, index=False, sheet_name="مطابقة الفاتورة")
+                st.download_button("نزّل جدول المطابقة (إكسيل)", _xb.getvalue(), "مطابقة-الفاتورة.xlsx", key="inv_xlsx",
+                    help="كل سطور الفاتورة مع سعر العرض والفرق والحالة، تبعتها للمورد أو تحتفظ بها.")
+                st.caption("بعد ما تقرر: صفحة «استلام سريع» هي اللي بتسجّل الكمية والتشغيلة والصلاحية على المخزون، والحركة بتتكتب في سجل التدقيق باسمك ووقتها.")
                 sup_mode = over["المورد"].mode().iloc[0] if len(over) and over["المورد"].ne("").any() else ""
                 d = draft_invoice_dispute(chk, supplier=sup_mode)
                 if d:
