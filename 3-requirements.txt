@@ -1,0 +1,9 @@
+streamlit==1.64.0
+pandas
+openpyxl
+pdfplumber
+pytesseract
+Pillow
+xlsxwriter
+xlrd>=2.0.1
+pyarrow
