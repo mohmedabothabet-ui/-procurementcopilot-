@@ -68,11 +68,11 @@ div[role="radiogroup"] button,[data-testid="stPills"] button{min-height:42px!imp
 @keyframes heroShift{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
 @keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes shine{0%{transform:translateX(160%) skewX(-18deg)}100%{transform:translateX(-260%) skewX(-18deg)}}
-.hero{position:relative;overflow:hidden;border-radius:18px;padding:1.6rem 1.4rem 1.4rem;background:linear-gradient(135deg,#0d7377,#12876b);box-shadow:0 6px 20px rgba(13,115,119,.22);margin-bottom:1.1rem}
+.hero{position:relative;overflow:hidden;border-radius:18px;padding:1.6rem 1.4rem 1.4rem;background:linear-gradient(135deg,#0d7377,#0f7a63);box-shadow:0 6px 20px rgba(13,115,119,.22);margin-bottom:1.1rem}
 .hero::after{content:none}
 .hero h1{color:#fff!important;font-size:2.2rem!important;font-weight:800!important;margin:0!important;text-shadow:0 2px 8px rgba(0,0,0,.18)}
-.hero p{color:#eaf6f6;margin:.3rem 0 0;font-weight:600}
-.hero-badge{display:inline-block;background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.38);border-radius:999px;padding:.18rem .75rem;font-size:.8rem;font-weight:700;margin-bottom:.5rem}
+.hero p{color:#fff;margin:.3rem 0 0;font-weight:600}
+.hero-badge{display:inline-block;background:rgba(0,0,0,.24);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:.18rem .75rem;font-size:.8rem;font-weight:700;margin-bottom:.5rem}
 /* v182: هدوء بصري — مفيش حركات زخرفية */
 .pagechip{display:flex;align-items:center;gap:.6rem;border-radius:14px;padding:.55rem 1rem;font-weight:800;font-size:1.2rem;color:#fff;margin:.2rem 0 .6rem;box-shadow:0 4px 14px rgba(15,40,40,.20)}
 .pagechip small{font-weight:600;font-size:.8rem;opacity:.92}
@@ -92,6 +92,17 @@ div[role="radiogroup"] button,[data-testid="stPills"] button{min-height:42px!imp
 @media (max-width:640px){.st-key-topnav button{font-size:.72rem!important;min-height:56px!important}.st-key-subnav button{font-size:.74rem!important}}
 /* ---------- v138: صقل بصري عالمي ---------- */
 [data-testid="stCaptionContainer"],.stCaption{color:#46585a!important;opacity:1!important}
+/* ---------- v189: 1.4.3 تباين و2.4.7 حلقة تركيز ---------- */
+[data-testid="stCaptionContainer"] *,.stCaption *{color:#46585a!important}
+.stMarkdown small,.stMarkdown .small{color:#46585a!important}
+[data-testid="stWidgetLabel"] small,[data-testid="stWidgetLabel"] p,[data-testid="stWidgetLabel"] label{color:#0f2b2c!important}
+[data-testid="stTooltipIcon"] svg,[data-testid="stTooltipIcon"] svg *{color:#46585a!important;fill:#46585a!important}
+[data-testid="stTooltipContent"]{background:#fff!important}
+[data-testid="stTooltipContent"],[data-testid="stTooltipContent"] *{color:#0f2b2c!important}
+[data-testid="stExpander"] summary,[data-testid="stExpander"] summary *{color:#0f2b2c!important}
+input::placeholder,textarea::placeholder{color:#5a6b6b!important;opacity:1!important}
+[data-testid="stMetricLabel"]{color:#46585a!important}
+:focus-visible,button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,[role="tab"]:focus-visible,summary:focus-visible,.stButton>button:focus-visible,.stDownloadButton>button:focus-visible,.stLinkButton>a:focus-visible,[data-testid="stPills"] button:focus-visible,div[role="radiogroup"] button:focus-visible{outline:3px solid #0d7377!important;outline-offset:2px!important}
 .tok{direction:ltr;unicode-bidi:isolate;display:inline-block}
 :root{--pa-ink:#0f2b2c;--pa-mute:#5a6b6b;--pa-line:rgba(13,115,119,.16);--pa-bg:#f5fafa;--pa-card:#ffffff;--pa-r:16px;--pa-sh:0 1px 2px rgba(15,40,40,.05),0 8px 24px rgba(15,40,40,.07)}
 html{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;scroll-behavior:smooth}
@@ -203,7 +214,7 @@ _FTIPS = {
  "كلمة السر": "كلمة سر حسابك. مبنشوفهاش ومبنتبعتش لحد.",
  "الاسم (بيظهر في حسابك)": "اسمك الحقيقي أو اسم الصيدلية — بيظهر ليك بس جوّه حسابك.",
  "اسم المستخدم (من غير مسافات، 3 حروف على الأقل)": "اختار اسم دخول من غير مسافات. هتدخل بيه كل مرة.",
- "كلمة السر (6 حروف على الأقل)": "اختار كلمة سر 6 حروف أو أرقام على الأقل. متشاركهاش مع حد.",
+ "كلمة السر (12 حرف على الأقل، ومش كلمة شائعة)": "اختار جملة سهلة عليك طويلة: 12 حرف على الأقل. الكلمات الشائعة والمتسلسلة واسم المستخدم مرفوضين. متشاركهاش مع حد.",
  "تأكيد كلمة السر": "اكتب نفس كلمة السر تاني للتأكيد. لازم الاتنين يطابقوا.",
  "اللي نسيته": "اختار إيه اللي نسيته (اسم المستخدم أو كلمة السر) والتطبيق يقولك تعمل إيه.",
  "اكتب اسمك زي ما اتسجلت بيه بالظبط": "اكتب اسمك بنفس الهجاء اللي اتسجلت بيه علشان نلاقي حسابك.",
@@ -508,7 +519,7 @@ def _entrance_screen():
         with st.form("signup_form"):
             _sn = st.text_input("الاسم (بيظهر في حسابك)", key="su_name")
             _su = st.text_input("اسم المستخدم (من غير مسافات، 3 حروف على الأقل)", key="su_user")
-            _sp1 = st.text_input("كلمة السر (6 حروف على الأقل)", type="password", key="su_p1")
+            _sp1 = st.text_input("كلمة السر (12 حرف على الأقل، ومش كلمة شائعة)", type="password", key="su_p1")
             _sp2 = st.text_input("تأكيد كلمة السر", type="password", key="su_p2")
             _mk = st.form_submit_button("إنشاء الحساب", use_container_width=True, type="primary")
         if _mk:

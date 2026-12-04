@@ -4313,6 +4313,39 @@ def accounts_save(store, path):
 def _today_str(today=None):
     return (today or dt.date.today()).isoformat()
 
+# ---------------- v189: V2.1 سياسة قوة كلمة السر ----------------
+# الطول 12 حرف على الأقل، ومنع الكلمات الشائعة والمتسلسلة، ومنع كلمة السر = اسم المستخدم،
+# وقبول الطويل (لحد 128) عشان مديري كلمات السر يقدروا يولّدوا.
+_COMMON_PW = set("""
+123456789012 1234567890123 12345678901234 123456789012345 0123456789012 01234567890123
+987654321098 111111111111 000000000000 123123123123 121212121212 1234567890ab
+abc123456789 password1234 password12345 password123456 passw0rd1234 p@ssw0rd1234
+p@ssword1234 qwerty123456 qwertyuiop12 qwertyuiop123 1q2w3e4r5t6y q1w2e3r4t5y6
+zaq12wsxcde3 iloveyou1234 admin1234567 administrator1 welcome12345 letmein12345
+monkey123456 dragon123456 football1234 baseball1234 superman1234 batman123456
+matkhau123456 matkhau12345 mohamed123456 mohamed12345 ahmed12345678 egypt12345678
+cairo12345678 كلمةالسر123 كلمةالسر1234 كلمهالسر1234 123456كلمةالسر
+""".split())
+_SEQ_PW = "0123456789" * 3 + "abcdefghijklmnopqrstuvwxyz" * 2
+
+def password_policy(password, username=""):
+    """v189: سياسة موحّدة لكلمة السر. يرجّع (True, "") أو (False, سبب عربي للمستخدم)."""
+    pw = password or ""
+    if len(pw) < 12:
+        return False, "كلمة السر لازم 12 حرف على الأقل — الطول هو أقوى حاجة فيها."
+    if len(pw) > 128:
+        return False, "كلمة السر طويلة أوي — 128 حرف كحد أقصى."
+    low = pw.strip().lower()
+    if low in _COMMON_PW:
+        return False, "كلمة السر دي من أشهر الكلمات المسرّبة على الإنترنت — اختار غيرها."
+    if low in _SEQ_PW or low in _SEQ_PW[::-1]:
+        return False, "كلمة السر دي سلسلة متسلسلة — اختار كلمة مش متوقعة."
+    if len(set(low)) == 1:
+        return False, "كلمة السر مش حرف واحد مكرر."
+    if username and low == (username or "").strip().lower():
+        return False, "كلمة السر مش تكون نفس اسم المستخدم."
+    return True, ""
+
 def create_user(store, username, name, password, sector="pharma", plan="free", days=None, today=None):
     """ينشئ حساب. يرجع (True, رسالة) أو (False, سبب الرفض) — fail-closed."""
     u = (username or "").strip().lower()
@@ -4322,8 +4355,9 @@ def create_user(store, username, name, password, sector="pharma", plan="free", d
         return False, "اسم المستخدم ده موجود قبل كده."
     if not (name or "").strip():
         return False, "اكتب اسم العميل."
-    if len(password or "") < 6:
-        return False, "كلمة السر لازم 6 حروف على الأقل."
+    _pw_ok, _pw_why = password_policy(password, u)
+    if not _pw_ok:
+        return False, _pw_why
     salt, h = _hash_pw(password, strong=True)
     exp = None
     if days:
@@ -4363,8 +4397,9 @@ def set_enabled(store, username, enabled):
 def reset_password(store, username, new_password):
     rec = store["users"].get((username or "").strip().lower())
     if rec is None: return False, "الحساب مش موجود."
-    if len(new_password or "") < 6:
-        return False, "كلمة السر لازم 6 حروف على الأقل."
+    _pw_ok, _pw_why = password_policy(new_password, username)
+    if not _pw_ok:
+        return False, _pw_why
     salt, h = _hash_pw(new_password, strong=True)
     rec["salt"], rec["hash"] = salt, h
     # أي طلب إعادة تعيين مفتوح لنفس الحساب يتقفل
@@ -4427,6 +4462,22 @@ def sb_config(secrets_get):
 
 RPC_PREFIX = ""   # للاختبار فقط: "tst_" بيشغّل نفس الدوال على جداول اختبار منفصلة
 
+# ---------------- v189: V7.1 أكواد أخطاء آمنة ----------------
+# التفاصيل التقنية تروح لسجل السيرفر بس؛ اللي بيشوفه المستخدم كود قصير + خطوة عملية.
+def _log_tech(code, detail):
+    """تسجيل التفاصيل التقنية في سجل السيرفر (stderr) — مش بتظهر للمستخدم."""
+    try:
+        import sys as _sys_
+        print("[" + str(code) + "] " + str(detail)[:400], file=_sys_.stderr, flush=True)
+    except Exception:
+        pass
+
+def _safe_err(code, detail=None):
+    """رسالة آمنة للمستخدم بكود، والتفاصيل التقنية للسجل فقط."""
+    if detail is not None:
+        _log_tech(code, detail)
+    return "حصلت مشكلة مؤقتة (" + str(code) + ") — جرّب تاني بعد شوية، ولو اتكررت ابعت الكود ده."
+
 def _sb_headers(key):
     return {"apikey": key, "Authorization": "Bearer " + key, "Content-Type": "application/json"}
 
@@ -4448,9 +4499,9 @@ def _rpc(url, key, fn, args, timeout=30):
             return None, "محاولات كتير غلط — استنى شوية وجرّب تاني."
         if "empty" in msg:
             return None, "النسخة فاضية أو صغيرة جدًا — مارفعناش حاجة عشان منبوّظش نسختك المحفوظة."
-        return None, f"قاعدة البيانات ردت بخطأ ({r.status_code})."
-    except Exception:
-        return None, "مش قادر أوصل لقاعدة البيانات دلوقتي."
+        return None, _safe_err("PA-DB-01", "status=" + str(r.status_code) + " msg=" + str(msg)[:200])
+    except Exception as _exc_:
+        return None, _safe_err("PA-DB-02", _exc_)
 
 def admin_hash(password):
     """هاش كلمة سر الأدمن (بيتبعت للدوال بدل الكلمة نفسها)."""
@@ -4488,8 +4539,9 @@ def rpc_signup(url, key, username, name, password):
     u = (username or "").strip().lower()
     if len(u) < 3 or any(c.isspace() for c in u):
         return False, "اسم المستخدم لازم 3 حروف على الأقل من غير مسافات."
-    if len(password or "") < 6:
-        return False, "كلمة السر لازم 6 حروف على الأقل."
+    _pw_ok, _pw_why = password_policy(password, u)
+    if not _pw_ok:
+        return False, _pw_why
     salt, h = _hash_pw(password)
     res, e = _rpc(url, key, "signup", {"p_user": u, "p_name": (name or "").strip(), "p_salt": salt, "p_hash": h})
     if res is None:
@@ -4908,7 +4960,8 @@ def cloud_save_checked(url, key, token, data_b64, known_ts, override=False, op_i
     Returns (ok, error_text, new_server_ts, conflict). Fail-closed: an unreadable cloud copy blocks the write."""
     remote, e = user_data_load(url, key, token)
     if e:
-        return False, "مقدرناش نتأكد من النسخة المحفوظة قبل الكتابة: " + str(e), known_ts, False
+        _log_tech("PA-SV-02", e)
+        return False, "مقدرناش نتأكد من النسخة المحفوظة قبل الكتابة (كود PA-SV-02) — جرّب تاني.", known_ts, False
     rts = str((remote or {}).get("updated_at") or "")
     if remote and rts and rts != str(known_ts or "") and not override:
         return False, ("فيه نسخة أحدث في حسابك اتحفظت من تاب أو جهاز تاني. ما كتبناش فوقها. "
