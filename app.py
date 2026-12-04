@@ -436,7 +436,7 @@ def _do_logout():
     except Exception:
         pass
     _clear_user_data_keys()
-    for _k in ("gate_ok", "admin_ok", "admin_h", "restore_banner", "cloud_token", "cloud_user", "cloud_row", "user_name"):
+    for _k in ("gate_ok", "admin_ok", "admin_h", "restore_banner", "cloud_token", "cloud_user", "cloud_row", "user_name", "cloud_autoload_done", "cloud_autoload_note"):  # v185: عشان الدخول اللي بعده يحمّل النسخة تلقائيًا تاني
         st.session_state.pop(_k, None)
 
 def _cloud_health():
@@ -465,7 +465,7 @@ def _open_reset_requests():
     except Exception:
         return []
 
-_VB_TXT = "✨ نسخة 184 - إكمال إصلاح الملفات القديمة على كل نسخ بايثون"
+_VB_TXT = "✨ نسخة 185 - بياناتك بترجع تلقائيًا أول ما تدخل"
 def _vb():
     return ("<span class='hero-badge'>"+_VB_TXT+"</span>") if st.session_state.get('admin_ok') else "<span class='hero-badge'>✨ مساعد الصيدلي</span>"
 
@@ -1299,6 +1299,11 @@ _PAGE_NAMES = {k: f"{ic} {nm}" for k, ic, nm, _d in _PAGES}
 
 _TBL_HINT = "ℹ️ تحكم في الجدول: دوس على عنوان أي عمود للترتيب، ومن قائمة العمود اللي بتظهر: ملء العرض (Autosize)، تثبيت (Pin)، إخفاء (Hide). القائمة دي من مكتبة الجداول نفسها وبالإنجليزي ومش بتتعرب من عندنا."
 _CHANGELOG = [
+    ("185", "بياناتك بترجع تلقائيًا بعد الدخول", [
+        "☁️ أول ما تسجّل دخول، التطبيق بينزّل آخر نسخة محفوظة في حسابك ويحمّلها لوحده — مفيش أي زرار تدوسه",
+        "🛡️ لو الشاشة فيها شغل مش محفوظ أو النسخة المحفوظة مش سليمة، مفيش أي حاجة بتتكتب فوقها وبيظهر تنبيه واضح",
+    ]),
+
     ("184", "إكمال إصلاح قراءة ملفات الإكسيل القديمة", [
         "📥 على أحدث نسخ الاستضافة كان أول عمود نصي في الملف القديم بيفضل معكوس الترميز والتعرف التلقائي بيرفضه، دلوقتي كل الأعمدة بتتصلح مهما كانت نسخة بايثون",
     ]),
@@ -1892,6 +1897,86 @@ def _render_shell(p):
     if _SUB_NAMES.get(p) and _tip_for(_SUB_NAMES.get(p)) and _SUB_NAMES.get(p) != _sn: _tipcap(_SUB_NAMES.get(p))
 _render_shell(_page)
 
+# ---- v185: التحميل التلقائي لنسختك المحفوظة بعد الدخول (من غير أي خطوة يدوية) ----
+def _cloud_autoload():
+    """ينزّل آخر نسخة محفوظة في حساب المستخدم ويحمّلها في الذاكرة. يرجّع (ok, reason)."""
+    import base64 as _b64c, io as _ioc
+    _u_, _k_ = sb_config(st.secrets.get)
+    _tok_ = st.session_state.get("cloud_token")
+    if not (_u_ and _k_ and _tok_):
+        return False, "no_cloud"
+    _row_, _e_ = user_data_load(_u_, _k_, _tok_)
+    if _e_:
+        return False, "net"
+    if not _row_ or not _row_.get("data"):
+        return False, "empty"
+    try:
+        _raw_ = _b64c.b64decode(_row_["data"])
+        _valid_, _verr_ = validate_mydata_workbook(_raw_)
+        if not _valid_:
+            return False, "invalid"
+        _md_ = load_my_data(_ioc.BytesIO(_raw_), only=tuple(k for k in MYDATA_SHEETS if k not in _LAZY_KEYS) + ("offer_log", "counts", "custret", "qrel"))
+        try:
+            _names_ = set(pd.ExcelFile(_ioc.BytesIO(_raw_)).sheet_names)
+        except Exception:
+            _names_ = set()
+        for _dk_ in _LAZY_KEYS:
+            if MYDATA_SHEETS[_dk_] in _names_:
+                _md_[_dk_] = _LazySheet(_dk_)
+        st.session_state["mydata_raw"] = _raw_
+        _merge_md(_md_)
+        st.session_state["mydata_saved_fp"] = _mydata_fp()
+        st.session_state["cloud_row"] = _row_
+        st.session_state["cloud_conflict"] = False
+        def _na(_k):
+            try: return len(st.session_state.get("mydata_" + _k))
+            except Exception: return 0
+        st.session_state["restore_banner"] = (
+            f"اتحمّلت نسختك المحفوظة تلقائيًا بعد الدخول (آخر حفظ في حسابك: {_cairo_str(_row_.get('updated_at'))}) ✅ — "
+            f"على الشاشة دلوقتي: {_na('stock'):,} صنف في المخزون، {_na('reference'):,} صنف في المرجع، "
+            f"{_na('history'):,} صف في السجل. مفيش أي خطوة محتاجة منك.")
+        return True, "ok"
+    except Exception:
+        return False, "read"
+
+if st.session_state.get("cloud_token") and not st.session_state.get("demo_mode") and not st.session_state.get("cloud_autoload_done"):
+    if not st.session_state.get("mydata_loaded"):
+        _al_ok, _al_why = _cloud_autoload()
+        st.session_state["cloud_autoload_done"] = _al_why
+        if _al_why in ("invalid", "read", "net"):
+            st.session_state["cloud_autoload_note"] = "read" if _al_why == "net" else _al_why
+    else:
+        st.session_state["cloud_autoload_done"] = "has_data"
+
+if st.session_state.get("cloud_autoload_note") == "invalid":
+    st.error("النسخة المحفوظة في حسابك مش سليمة، فمش حمّلناها عشان منضيّعش اللي على الشاشة. تقدر تجربها بنفسك من «بياناتي والإعدادات › بياناتي» — وفي نفس الصفحة زرار نسخة احتياطية.")
+elif st.session_state.get("cloud_autoload_note") == "read":
+    st.warning("مقدرناش ننزّل نسختك المحفوظة دلوقتي (مشكلة اتصال). نسختك على السيرفر زي ما هي — حدّث الصفحة، أو استرجعها من «بياناتي والإعدادات › بياناتي».")
+
+if st.session_state.get("restore_banner"):
+    _rb = st.session_state["restore_banner"]
+    if "على الشاشة دلوقتي:" in _rb:
+        def _nn(_k):
+            try: return len(st.session_state.get("mydata_" + _k))
+            except Exception: return 0
+        _rb = (_rb.split("على الشاشة دلوقتي:")[0] +
+               f"على الشاشة دلوقتي: {_nn('stock'):,} صنف في المخزون، {_nn('reference'):,} صنف في المرجع، "
+               f"{_nn('history'):,} صف في السجل. (الأرقام بتتحدّث لوحدها بعد أي توحيد أو تعديل.)")
+    st.success(_rb)
+    _cb1, _cb2 = st.columns(2)
+    with _cb1:
+        if st.button("تمام، اخفي الرسالة", key="restore_banner_x_g", help="يخفي الرسالة دي"):
+            st.session_state.pop("restore_banner", None)
+            st.rerun()
+    with _cb2:
+        if st.button("ابدأ من غير النسخة المحفوظة (من غير ما تتمسح من حسابك)", key="restore_banner_skip", help="يفضي الشاشة من غير ما يلمس نسختك على السيرفر"):
+            for _k3 in list(st.session_state.keys()):
+                if _k3.startswith("mydata_") or _k3 in ("manual_map", "md_salt"):
+                    st.session_state.pop(_k3, None)
+            st.session_state["cloud_autoload_done"] = "skip"
+            st.session_state.pop("restore_banner", None)
+            st.rerun()
+
 if _page == "home":
     st.markdown("""<div class='hero'>@@VB@@
 <h1>مساعد الصيدلي</h1>
@@ -2027,19 +2112,6 @@ if _page == "data":
     elif not st.session_state.get("mydata_loaded"):
         st.button("⚗ جرّب ببيانات تجريبية واضحة (مش بياناتك)", key="demo_load_data", use_container_width=True, on_click=_load_demo, help="يحمّل بيانات وهمية للتجربة بس — بياناتك الحقيقية مش بتتأثر")
     think_ahead(page="data")
-    if st.session_state.get("restore_banner"):
-        _rb = st.session_state["restore_banner"]
-        if "على الشاشة دلوقتي:" in _rb:
-            def _nn(_k):
-                try: return len(st.session_state.get("mydata_" + _k))
-                except Exception: return 0
-            _rb = (_rb.split("على الشاشة دلوقتي:")[0] +
-                   f"على الشاشة دلوقتي: {_nn('stock'):,} صنف في المخزون، {_nn('reference'):,} صنف في المرجع، "
-                   f"{_nn('history'):,} صف في السجل. (الأرقام بتتحدّث لوحدها بعد أي توحيد أو تعديل.)")
-        st.success(_rb)
-        if st.button("تمام، اخفي الرسالة", key="restore_banner_x", help="يخفي الرسالة دي"):
-            st.session_state.pop("restore_banner", None)
-            st.rerun()
     if st.session_state.get("mydata_loaded") or st.session_state.get("mydata_stock") is not None:
         with st.expander("📋 تغطية البيانات: إيه اللي ملفك بيسنده وإيه اللي ناقص", expanded=False):
             _cov = data_coverage({k: st.session_state.get("mydata_" + k) for k in ("stock", "history", "batches", "suppliers", "public", "reference")})
@@ -5352,4 +5424,4 @@ if _page == "download":
     st.download_button("🖥️ حمّل اختصار سطح المكتب (دبل-كليك ويفتح التطبيق)", _url, "مساعد الصيدلي.url", help="يحمّل اختصار على سطح المكتب يفتح التطبيق بدبل-كليك")
 
 if st.session_state.get("admin_ok") or ("v" in st.query_params):
-    st.caption(f"نسخة 184 · Streamlit {st.__version__}")
+    st.caption(f"نسخة 185 · Streamlit {st.__version__}")
