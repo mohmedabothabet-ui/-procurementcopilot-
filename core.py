@@ -35,3 +35,11 @@ def eta_section(st, settings):
             st.caption("قسم الفاتورة الإلكترونية مش متاح دلوقتي: " + str(_e)[:140])
         except Exception:
             pass
+
+# v193 · بند 10: أنواع العملاء (صيدلية، موزع، مصنع، متجر صغير، أخرى).
+# البند 11 (قطاعات تانية) لسه فكرة، فالقائمة مقفولة على اللي اتطلب.
+import segments as _seg
+CUST_TYPES = _seg.CUST_TYPES
+CUST_TYPES_HELP = _seg.CUST_TYPES_HELP
+get_customers = _seg.get_customers
+save_customer = _seg.save_customer
