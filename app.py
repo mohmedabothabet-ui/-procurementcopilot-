@@ -1164,6 +1164,24 @@ def _mydata_frames():
             offers_arch=st.session_state.get("mydata_offers_arch"),
             settings=_settings_out())
 
+def _record_frames():
+    """إطارات الحزمة السحابية: كل حاجة ما عدا السجلات التلاتة اللي ليهم جدول لوحدهم (v192).
+    لو الجلسة مش قادرة تقرا الجدول (logs_loaded مش True) السجلات بترجع جوه الحزمة زي الأول،
+    عشان مفيش نسخة تتحفظ من غيرها ولا حد يضيّع سجله."""
+    _f = _mydata_frames()
+    if st.session_state.get("logs_loaded"):
+        for _k in LOGS_PARTS:
+            _f.pop(_k, None)
+    return _f
+
+def _logs_frames():
+    """سجل الأسعار وسجل العروض والتشغيلات بس — دول اللي بيترحّلوا للجدول (v192)."""
+    return split_logs(_mydata_frames())[1]
+
+def _record_xlsx_bytes():
+    """إكسيل من غير السجلات التلاتة — بديل الحفظ السحابي لو الحزمة كبرت."""
+    return build_my_data(**_record_frames())
+
 def _mydata_dl_bytes():
     """يبني/يكاشن بايتات بياناتي.xlsx المحدّث على البصمة الحالية."""
     _fp = _mydata_fp()
@@ -1191,12 +1209,12 @@ def _cloud_payload():
     _note = ""
     # v187: الحزمة المضغوطة الأول — نفس المحتوى، حجم أقل بكتير، ومن غير أي قص
     try:
-        _pk = pack_frames(_mydata_frames())
+        _pk = pack_frames(_record_frames())
         if _pk and (payload_b64_len(len(_pk)) + len(PACK_MAGIC)) <= SAVE_SAFE_B64:
             return PACK_MAGIC + _b64c.b64encode(_pk).decode("ascii"), _note, None
     except Exception:
         pass
-    _b = _mydata_dl_bytes()
+    _b = _record_xlsx_bytes()
     _n = payload_b64_len(len(_b))
     if _n > SAVE_SAFE_B64:
         _arch = st.session_state.get("mydata_offers_arch")
@@ -1212,7 +1230,7 @@ def _cloud_payload():
                 break
             st.session_state["mydata_offers_arch"] = _cut_df
             _arch = _cut_df
-            _b = _mydata_dl_bytes()
+            _b = _record_xlsx_bytes()
             _n = payload_b64_len(len(_b))
             _note = ("أرشيف العروض اتقصّر لـ %d عرض (اتشال %d صف أقدم) عشان الحفظ السحابي يفضل شغال. "
                      "الأرشيف الكامل بينزل معاك في «عروض-الموردين.xlsx» من صفحة بياناتي." % (len(_cut_df), _cut))
@@ -1347,8 +1365,12 @@ def _save_reminder(page):
                     if _cf2: st.session_state["cloud_conflict"] = True
                     st.session_state["mydata_audit"] = audit_add(st.session_state.get("mydata_audit"), "حفظ سحابي" if _ok2 else "حفظ اتمنع", "ناجح" if _ok2 else str(_err2)[:100])
                     if _ok2:
-                        st.session_state["cloud_saved_fp"] = _mydata_fp()
-                        st.session_state["cloud_last_save"] = _tm.time()
+                        _lok2, _lmsg2 = _logs_save_changed(_sb_url2, _sb_key2)
+                        if _lok2:
+                            st.session_state["cloud_saved_fp"] = _mydata_fp()
+                            st.session_state["cloud_last_save"] = _tm.time()
+                        else:
+                            st.caption("☁️ السجلات التلاتة ماترفعتش: " + str(_lmsg2))
                         import datetime as _dtt
                         st.session_state["cloud_row"] = {"updated_at": _nts2}
                         st.caption("☁️ اتحفظت نسخة تلقائية في حسابك " + _cairo_hm())
@@ -1983,13 +2005,51 @@ def _render_shell(p):
 _render_shell(_page)
 
 # ---- v185: التحميل التلقائي لنسختك المحفوظة بعد الدخول (من غير أي خطوة يدوية) ----
-def _payload_bytes(_row):
-    """بايتات بياناتي.xlsx من اللي محفوظ في الحساب: حزمة v187 أو نسخة قديمة base64."""
+def _payload_bytes(_row, _logs=None):
+    """بايتات بياناتي.xlsx من اللي محفوظ في الحساب: حزمة v187 أو نسخة قديمة base64.
+    _logs: السجلات التلاتة من جدولهم، بتدخل في الملف اللي بيتحمّل (v192)."""
     import base64 as _b64p
     _d = (_row or {}).get("data") or ""
     if str(_d).startswith(PACK_MAGIC):
-        return build_my_data(**unpack_frames(_b64p.b64decode(str(_d)[len(PACK_MAGIC):])))
+        _fr = unpack_frames(_b64p.b64decode(str(_d)[len(PACK_MAGIC):]))
+        if _logs:
+            _fr.update(_logs)
+        return build_my_data(**_fr)
     return _b64p.b64decode(_d)
+
+def _logs_fetch(_u, _k):
+    """يقرا السجلات التلاتة من جدولهم. بيرجّع (إطارات, سبب أو None)."""
+    _fr, _e = logs_load(_u, _k, st.session_state.get("cloud_token"))
+    if _e:
+        st.session_state["logs_loaded"] = False
+        return {}, _e
+    st.session_state["logs_loaded"] = True
+    _fps = {}
+    for _p in LOGS_PARTS:
+        _fps[_p] = logs_fingerprint(logs_to_chunks(_fr.get(_p)))
+    st.session_state["logs_saved_fp"] = _fps
+    return _fr, None
+
+def _logs_save_changed(_u, _k):
+    """يحفظ الأجزاء اللي اتغيرت بس. بيرجّع (تم؟, رسالة قصيرة).
+    لو الجلسة مش متأكدة إنها قارية السجلات من السيرفر، ميكتبش عليها خالص (فشل مغلق)."""
+    if not st.session_state.get("logs_loaded"):
+        return False, "الجلسة مش متأكدة من نسخة السجلات اللي على السيرفر، فما رفعناش."
+    _fps = dict(st.session_state.get("logs_saved_fp") or {})
+    _frames = _logs_frames()
+    _done = []
+    for _p in LOGS_PARTS:
+        _ch = logs_to_chunks(_frames.get(_p))
+        _fp = logs_fingerprint(_ch)
+        if _fps.get(_p) == _fp:
+            continue
+        _ok, _e = logs_save(_u, _k, st.session_state.get("cloud_token"), _p, _ch)
+        if not _ok:
+            return False, _e
+        _fps[_p] = _fp
+        st.session_state["logs_saved_fp"] = _fps
+        _done.append("%s %d" % (MYDATA_SHEETS.get(_p, _p), sum(len(c["data"]) for c in _ch)))
+    return True, ("اتحفظ: " + "، ".join(_done)) if _done else ""
 
 def _cloud_autoload():
     """ينزّل آخر نسخة محفوظة في حساب المستخدم ويحمّلها في الذاكرة. يرجّع (ok, reason)."""
@@ -2001,10 +2061,14 @@ def _cloud_autoload():
     _row_, _e_ = user_data_load(_u_, _k_, _tok_)
     if _e_:
         return False, "net"
+    _lg_, _lgerr_ = _logs_fetch(_u_, _k_)
+    if _lgerr_:
+        st.session_state["logs_load_note"] = ("السجلات التلاتة (سجل الأسعار وسجل العروض والتشغيلات) ماتحمّلتش دلوقتي: "
+                                              + str(_lgerr_))
     if not _row_ or not _row_.get("data"):
         return False, "empty"
     try:
-        _raw_ = _payload_bytes(_row_)
+        _raw_ = _payload_bytes(_row_, _lg_)
         _valid_, _verr_ = validate_mydata_workbook(_raw_)
         if not _valid_:
             return False, "invalid"
@@ -2045,6 +2109,9 @@ if st.session_state.get("cloud_autoload_note") == "invalid":
     st.error("النسخة المحفوظة في حسابك مش سليمة، فمش حمّلناها عشان منضيّعش اللي على الشاشة. تقدر تجربها بنفسك من «بياناتي والإعدادات › بياناتي» — وفي نفس الصفحة زرار نسخة احتياطية.")
 elif st.session_state.get("cloud_autoload_note") == "read":
     st.warning("مقدرناش ننزّل نسختك المحفوظة دلوقتي (مشكلة اتصال). نسختك على السيرفر زي ما هي — حدّث الصفحة، أو استرجعها من «بياناتي والإعدادات › بياناتي».")
+
+if st.session_state.get("logs_load_note"):
+    st.warning(st.session_state.pop("logs_load_note"))
 
 if st.session_state.get("restore_banner"):
     _rb = st.session_state["restore_banner"]
@@ -2413,7 +2480,11 @@ if _page == "data":
                             st.session_state["cloud_row"] = {"updated_at": _nts}
                             st.session_state["cloud_override"] = False
                             st.session_state["cloud_last_save"] = __import__("time").time()
-                            st.success("اتحفظت نسخة في حسابك ✅")
+                            _lok, _lmsg = _logs_save_changed(_sb_url, _sb_key)
+                            if _lok:
+                                st.success("اتحفظت نسخة في حسابك ✅" + ((" — " + _lmsg) if _lmsg else ""))
+                            else:
+                                st.warning("نسختك الأساسية اتحفظت، لكن السجلات التلاتة ماترفعتش: " + str(_lmsg))
                         else:
                             st.error(_err)
             if st.session_state.get("cloud_conflict"):
@@ -2440,7 +2511,10 @@ if _page == "data":
                     st.warning("مفيش نسخة محفوظة في حسابك.")
                 else:
                     try:
-                        _restore_raw = _payload_bytes(_row2)
+                        _lg2_, _lgerr2_ = _logs_fetch(_sb_url, _sb_key)
+                        if _lgerr2_:
+                            st.warning("السجلات التلاتة ماتحمّلتش: " + str(_lgerr2_))
+                        _restore_raw = _payload_bytes(_row2, _lg2_)
                         _valid, _validation_error = validate_mydata_workbook(_restore_raw)
                         if not _valid:
                             st.error(_validation_error)
