@@ -63,12 +63,18 @@ def _run(url, key, token):
         return _no("table read failed: %s" % ex)
     have = have or {}
     rows = {}
-    todo = [p for p in _c.LOGS_PARTS if p in present and have.get(p) is None]
+    payload = {}
+    for p in present:
+        try:
+            payload[p] = _c.logs_to_chunks(present[p])
+        except Exception as ex:
+            return _no("chunks %s failed: %s" % (p, ex), rows)
+    # الجزء الفاضي (صفر صفوف) مالوش حاجة تتنقل، ومش بنطلبه في التحقق
+    todo = [p for p in _c.LOGS_PARTS if p in present and payload.get(p) and have.get(p) is None]
     for part in todo:
         df = present[part]
         try:
-            ch = _c.logs_to_chunks(df)
-            ok, err = _c.logs_save(url, key, token, part, ch)
+            ok, err = _c.logs_save(url, key, token, part, payload[part])
         except Exception as ex:
             return _no("save %s failed: %s" % (part, ex), rows)
         if not ok:
@@ -79,7 +85,7 @@ def _run(url, key, token):
     except Exception as ex:
         return _no("verify read failed: %s" % ex, rows)
     now = now or {}
-    missing = [p for p in present if now.get(p) is None]
+    missing = [p for p in present if payload.get(p) and now.get(p) is None]
     if missing:
         return _no("still missing after save: %s" % ",".join(missing), rows)
     rec = {k: v for k, v in frames.items() if k not in _c.LOGS_PARTS}
