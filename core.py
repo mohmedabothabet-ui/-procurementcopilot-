@@ -43,3 +43,14 @@ CUST_TYPES = _seg.CUST_TYPES
 CUST_TYPES_HELP = _seg.CUST_TYPES_HELP
 get_customers = _seg.get_customers
 save_customer = _seg.save_customer
+
+# v193 · بند 10: قسم أنواع العملاء في صفحة البيع (الشاشة في segments.py)
+def cust_types_section(st, settings):
+    try:
+        import segments as _seg
+        _seg.render(st, settings or {}, lambda _s: st.session_state.__setitem__("mydata_settings", _s))
+    except Exception as _e:
+        try:
+            st.caption("قسم أنواع العملاء مش متاح دلوقتي: " + str(_e)[:140])
+        except Exception:
+            pass
