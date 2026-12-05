@@ -78,3 +78,38 @@ def type_counts(customers):
         t = str((rec or {}).get("type") or DEFAULT_CUST_TYPE)
         counts[t] = counts.get(t, 0) + 1
     return {t: n for t, n in counts.items() if n}
+
+
+def render(st, settings, save_settings):
+    """قسم أنواع العملاء في صفحة البيع. بيحفظ على طول لما تدوس حفظ."""
+    cust = get_customers(settings)
+    st.subheader("👥 نوع العميل")
+    st.caption("ده نوع العميل اللي بتبيع له — صيدلية، موزع، مصنع، متجر صغير، أو أخرى. "
+               "مش نوع نشاطك إنت (اللي في الرئيسية)، والنوع وصف بس: مش بيغير أي سعر ولا حد ائتمان.")
+    if not cust:
+        st.info("لسه مفيش عملاء مسجلين. سجّل عميل من قسم «العملاء وحدود الائتمان» فوق، وبعدها تحدّد نوعه هنا.")
+        return
+    with st.form("cust_types_form"):
+        picks = {}
+        for i, (name, rec) in enumerate(sorted(cust.items())):
+            c1, c2 = st.columns([3, 2])
+            c1.markdown("**" + name + "**  \n" + "قناة: " + str(rec.get("channel") or "—") +
+                        " · حد الائتمان: " + str(rec.get("credit_limit") or 0))
+            cur = str(rec.get("type") or DEFAULT_CUST_TYPE)
+            idx = CUST_TYPES.index(cur) if cur in CUST_TYPES else 0
+            picks[name] = c2.selectbox("نوع العميل", CUST_TYPES, index=idx, key="ctype_%d" % i,
+                                       help=CUST_TYPES_HELP.get(cur, "نوع العميل اللي بتبيع له."))
+        if st.form_submit_button("💾 احفظ أنواع العملاء", use_container_width=True):
+            new = dict(settings or {})
+            data = {}
+            for name, rec in cust.items():
+                r = dict(rec)
+                r["type"] = picks.get(name, r.get("type") or DEFAULT_CUST_TYPE)
+                data[name] = r
+            import json as _j
+            new["customers_json"] = _j.dumps(data, ensure_ascii=False)
+            save_settings(new)
+            st.rerun()
+    counts = type_counts(cust)
+    if counts:
+        st.caption("التوزيع الحالي: " + " · ".join("%s %d" % (t, n) for t, n in counts.items()))
