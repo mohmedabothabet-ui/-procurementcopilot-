@@ -9,39 +9,10 @@ try:
 except NameError:
     pass
 
-# v196: قراءة السجلات الخام (من غير اللف) — بيستخدمها محرك النقل عشان مفيش إعادة دخول.
-_load_orig = _impl.logs_load
-logs_load_raw = _impl.logs_load
-
-# v196: النقل مرة واحدة. الحارس بيتحط قبل أي قراءة بتمر على الدالة الملفوفة،
-# والقيمة اللي بترجع للتطبيق هي حالة ما بعد النقل مش اللي قبلها.
-_MIGRATING = False
-_ATTEMPTS = 0
-_MAX_ATTEMPTS = 3
-
-
-def logs_load(url, key, token):
-    global _MIGRATING, _ATTEMPTS
-    got, err = _load_orig(url, key, token)
-    if _MIGRATING:
-        return got, err
-    try:
-        missing = [p for p in LOGS_PARTS if (got or {}).get(p) is None]
-        if missing and _ATTEMPTS < _MAX_ATTEMPTS:
-            _MIGRATING = True
-            try:
-                _ATTEMPTS += 1
-                import migrate_logs as _mig
-                res = _mig.migrate_if_needed(url, key, token)
-            finally:
-                _MIGRATING = False
-            if isinstance(res, dict) and (res.get("done") or res.get("rows")):
-                after, err2 = _load_orig(url, key, token)
-                if after is not None:
-                    got, err = after, err2
-    except Exception:
-        pass
-    return got, err
+# v198: النقل التلقائي اتشال من مسار التحميل. الكود بتاعه لسه في migrate_logs.py
+# ومش بيتنادى من أي حتة هنا: أي تحميل للتطبيق كان بيستنى لحد 3 محاولات نداء للسيرفر،
+# وده اللي كان بيعلّق الشاشة على مسار الدخول. النقل يبقى خطوة صريحة بعدين، مش حاجة كل تحميل يستناها.
+logs_load = _impl.logs_load
 
 
 # v193 · بند 5: قسم الفاتورة الإلكترونية في صفحة البيع.
