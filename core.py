@@ -21,3 +21,17 @@ def logs_load(url, key, token):
     except Exception:
         pass
     return got, err
+
+
+# v193 · بند 5: قسم الفاتورة الإلكترونية في صفحة البيع. الشاشة كلها في eta_invoice.py،
+# والملف ده بيديها سطر واحد يتنادى من app.py. أي خطأ بيظهر كسطر صغير ومش بيوقف الصفحة.
+def eta_section(st, settings):
+    try:
+        import eta_invoice as _eta
+        _eta.render_sales_eta(st, settings or {}, st.session_state.get("mydata_sales_inv"),
+                              lambda _s: st.session_state.__setitem__("mydata_settings", _s))
+    except Exception as _e:
+        try:
+            st.caption("قسم الفاتورة الإلكترونية مش متاح دلوقتي: " + str(_e)[:140])
+        except Exception:
+            pass
