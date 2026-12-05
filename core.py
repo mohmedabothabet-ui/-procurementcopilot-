@@ -994,7 +994,10 @@ def check_invoice(offers, invoice, invoice_vat=False, offer_vat=False, vat_rate=
                 o0 = min(base[kk[0]], key=onet)
                 out(line, "تحقق: المطابقة مش مؤكدة", o0, note="اتطابق تقريبي مع: " + o0["item"], inet=uprice)
             else:
-                out(line, "صنف مش في العرض", inet=uprice)
+                _mq = line.get("qty")
+                _mv = round(cmp_price * float(_mq), 2) if (_mq and float(_mq) > 0) else round(cmp_price, 2)
+                out(line, "صنف مش في العرض", val=_mv, inet=uprice,
+                    note="الصنف مش في عرض السعر: سعره كامل داخل الإجمالي لحد ما تقرر")
             continue
         _fok = [o for o in cands if forms_ok(line["item"], o["item"])]
         if not _fok:
